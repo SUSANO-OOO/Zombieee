@@ -21,6 +21,7 @@ test("the freight-yard script, fight, and offline art agree on the evacuation", 
   assert.deepEqual(V100_STAGE_IDS.filter(id => v100BattleDefinitionFor(id).missionConfig.railEvacuation), [stageId]);
   assert.match(definition.objective, /レバーを3つ引いて民間車両を逃がし、オオグチを倒す/u);
   assert.equal(v100MissionBriefingFor(stageId).count, 3);
+  assert.match(v100MissionBriefingFor(stageId).verb, /民間車両を逃がし、オオグチを倒す/u);
   assert.equal(definition.enemyBaseMode, "scenery");
   assert.equal(definition.bossUnlocksEnemyBase, false);
   assert.equal(definition.timeline.length, 4);

@@ -82,9 +82,10 @@ export function v100MissionObjectiveFor(stageId) {
   const stage = V100_STAGE_BY_ID[stageId];
   if (!stage) return "ステージの目標を達成";
   if (stage.number === 3) return "TAKUYAを撃破";
+  if (stage.number === 4) return "感染中継点を破壊";
   if (stage.number === 5) return "改札喰いを倒し、感染核を破壊";
   if (stage.number === 9) return "電源盤の周りを味方で守り、3基を順に起動";
-  if (stageId === V100_SUPPLY_VALVE_STAGE) return "供給管を復旧し、MOTHERを倒す";
+  if (stageId === V100_SUPPLY_VALVE_STAGE) return "供給管を復旧し、MOTHERを倒して感染核を破壊";
   if (stageId === V100_RAIL_EVACUATION_STAGE) return "レバーを3つ引いて民間車両を逃がし、オオグチを倒す";
   if (stageId === V100_RESCUE_CONTROL_STAGE) return "救難回線を3か所復旧し、制御区を守る";
   if (stageId === V100_CENTRAL_SEAL_STAGE) return "三基のゲートを閉じ、感染者の流入を止める";

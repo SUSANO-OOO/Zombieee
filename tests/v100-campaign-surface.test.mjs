@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { v100MissionBriefingFor } from "../app/v100MissionBriefing.js";
 import vm from "node:vm";
 import ts from "typescript";
 
@@ -66,9 +67,11 @@ test("map briefings describe the authored task rather than number words in objec
   const expected = new Map([
     [2, "全員が戻るまで、救援車と区役所の玄関を守る"],
     [3, "TAKUYAを撃破"],
+    [4, "感染中継点を破壊"],
     [5, "改札喰いを倒し、感染核を破壊"],
     [6, "保守台車を護衛し、出口に着いたあとも守り抜く"],
     [7, "患者と薬を病院に運び込むまで、搬入口を守る"],
+    [11, "供給管を復旧し、MOTHERを倒して感染核を破壊"],
     [12, "密閉搬送車を護衛し、出口に着いたあとも守り抜く"],
     [14, "レバーを3つ引いて民間車両を逃がし、オオグチを倒す"],
     [16, "三基のゲートを閉じ、感染者の流入を止める"],
@@ -85,6 +88,16 @@ test("map briefings describe the authored task rather than number words in objec
     assert.equal(v100BattleDefinitionFor(id).objective, goal);
   }
   const platform = v100BattleDefinitionFor(V100_STAGE_IDS[4]);
+  const stationGate = v100BattleDefinitionFor(V100_STAGE_IDS[3]);
+  const gateDiagram = v100MissionBriefingFor(stationGate.stageId);
+  assert.equal(gateDiagram.target + "を" + gateDiagram.verb, objectiveForBattle(stationGate, {}));
+  for (const number of [6, 12, 26]) {
+    const id = V100_STAGE_IDS[number - 1];
+    const diagram = v100MissionBriefingFor(id);
+    assert.equal(diagram.mode, "escort");
+    assert.match(diagram.verb, /守る/u);
+    assert.match(objectiveForBattle(v100BattleDefinitionFor(id), { stageMission: { completed: true } }), /守れ/u);
+  }
   const beforeBoss = { barricadeHp: 350, fighters: [{ side: "zombie", kind: "walker" }] };
   assert.equal(objectiveForBattle(platform, beforeBoss), "退路を守る");
   const gateEater = { side: "zombie", kind: platform.bossEnemyKind };

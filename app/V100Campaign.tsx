@@ -1402,9 +1402,6 @@ function MissionBriefingDiagram({ stageId }: { stageId: string | null }) {
       <path className="v100-briefing-route" d="M44 43H274" markerEnd="url(#v100-briefing-arrow)" />
       {Array.from({ length: briefing.count }, (_, index) => <g key={index}><circle className="v100-briefing-node" cx={44 + index * 232 / (briefing.count - 1)} cy="43" r="12" /><text className="v100-briefing-step" x={44 + index * 232 / (briefing.count - 1)} y="49" textAnchor="middle">{index + 1}</text></g>)}
       <text className="v100-briefing-label" x="160" y="77" textAnchor="middle">順番に{briefing.verb}</text>
-    </> : briefing.mode === "dual-target" ? <>
-      <circle className="v100-briefing-node" cx="43" cy="43" r="12" /><text className="v100-briefing-label" x="43" y="77" textAnchor="middle">部隊</text>
-      {briefing.targets.map((target, index) => <g key={target}><path className="v100-briefing-route" d={"M58 43L251 " + (index ? 57 : 29)} markerEnd="url(#v100-briefing-arrow)" /><circle className="v100-briefing-node target" cx="271" cy={index ? 57 : 29} r="9" /><text className="v100-briefing-label" x="310" y={index ? 80 : 17} textAnchor="end">{target}</text></g>)}
     </> : <>
       <text className="v100-briefing-label" x="16" y="17">{briefing.origin}</text><text className="v100-briefing-label" x="304" y="17" textAnchor="end">{briefing.target}</text>
       <circle className="v100-briefing-node" cx="43" cy="43" r="12" /><circle className="v100-briefing-node target" cx="276" cy="43" r="12" />

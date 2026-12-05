@@ -5,6 +5,8 @@ import {pwaBrowserType} from './pwa-browser-runtime.mjs';
 import {dismissInstallOffer} from './pwa-gate-qa.mjs';
 import {finishV100TitleIntro} from './v100-title-qa-entry.mjs';
 import {productionBuildIdentity} from './browser-qa-build-identity.mjs';
+import {v100StoryEventFor} from '../app/v100StoryEvents.js';
+import {v100EventPortraitPath, v100StoryExpressionFor} from '../app/v100StoryDirection.js';
 
 const url=new URL(process.env.V100_CAMPAIGN_QA_BASE_URL);
 assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
@@ -46,16 +48,28 @@ try {
       row.portraits=[];
       for(let steps=0;steps<85 && row.portraits.length<2;steps++) {
         await ready();
-        const images=await page.locator('.v100-event-panel img').evaluateAll(items=>items.map(img=>({src:img.getAttribute('src'),naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight})));
+        const layout=page.locator('.v100-event-layout');
+        if(!await layout.count()) break;
+        const eventId=await layout.getAttribute('data-v100-event-id');
+        const nodeIndex=Number(await layout.getAttribute('data-v100-node-index'));
+        const node=v100StoryEventFor(eventId)?.nodes[nodeIndex];
+        assert.ok(node,'The visible story page must map to a screenplay node');
         for(const kind of ['kumaverson','babayaga']) {
-          const found=images.find(img=>img.src?.includes(`/portraits/${kind}-`)&&img.src?.includes('-r3.webp')&&img.naturalWidth>0);
-          if(found&&!row.portraits.some(img=>img.kind===kind)){
-            await page.waitForFunction(k=>[...document.querySelectorAll('.v100-event-panel img')].some(img=>
-              img.getAttribute('src')?.includes(`/portraits/${k}-`) && img.naturalWidth>0
+          const owner='unit-'+kind;
+          const selector=`.v100-event-panel .v100-portrait-frame[data-portrait-owner="${owner}"] img`;
+          if(row.portraits.some(img=>img.kind===kind)||!await page.locator(selector).count()) continue;
+          const expression=v100StoryExpressionFor(eventId,nodeIndex,node,owner);
+          const src=v100EventPortraitPath(owner,expression,node.sceneTag);
+          assert.ok(src);
+          await page.waitForFunction(({selector,src,expression})=>{
+            const img=document.querySelector(selector);
+            return img?.parentElement.dataset.v100Expression===expression
+              && img.getAttribute('src')===src && img.complete && img.naturalWidth>0
               && Number(getComputedStyle(img).opacity)>.98 && img.getAnimations().every(a=>a.playState==='finished')
-              && img.getBoundingClientRect().height>100),kind);
-            row.portraits.push({kind,...found});await shot(kind);
-          }
+              && img.getBoundingClientRect().height>100;
+          },{selector,src,expression});
+          const dimensions=await page.locator(selector).evaluate(img=>({naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight}));
+          row.portraits.push({kind,eventId,nodeIndex,expression,src,...dimensions});await shot(kind);
         }
         if(row.portraits.length<2)await page.locator('.v100-event-actions .v100-primary').click();
       }

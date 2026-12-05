@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import {chromium,webkit} from 'playwright';
 import {createDefaultV100Save,normalizeV100Save,serializeV100Save} from '../app/v100Save.js';
 import {V100_STAGE_IDS} from '../app/v100Registry.js';
+import {V100_UI_MATERIAL_ART} from '../app/v100PreparationArt.js';
 import {CHARACTER_PORTRAIT_ART} from '../app/spriteManifest.js';
 import {campaignUnitIdToCombatKind} from '../app/campaign.js';
 import {productionBuildIdentity} from './browser-qa-build-identity.mjs';
@@ -116,6 +117,24 @@ for(const browserName of matrix){
   assert.deepEqual(actualKinds,kinds);
   await page.waitForFunction(()=>[...document.querySelectorAll('button.unit-card')].every(c=>c.dataset.state==='ready'));
   await page.waitForLoadState('networkidle',{timeout:45000});
+  // The PNG also includes the painted card behind transparent portrait pixels.
+  // Browser-play consent enables that CSS image independently of battle assets.
+  const materialUrl = new URL(V100_UI_MATERIAL_ART.path.slice(1), base).href;
+  await page.waitForFunction(url => {
+    const portraits = [...document.querySelectorAll('button.unit-card .portrait')];
+    return document.documentElement.dataset.pwaUiMaterials === 'ready' && portraits.length > 0
+      && portraits.every(element => getComputedStyle(element).backgroundImage.includes(url));
+  }, materialUrl, { timeout: 30000 });
+  row.material = await page.evaluate(async url => {
+    const texture = new Image();
+    texture.src = url;
+    await texture.decode();
+    const paint = [...document.querySelectorAll('button.unit-card .portrait')].map(element => getComputedStyle(element).imageRendering);
+    return { url: texture.currentSrc, width: texture.naturalWidth, height: texture.naturalHeight, paint };
+  }, materialUrl);
+  assert.equal(row.material.url, materialUrl);
+  assert.ok(row.material.width > 0 && row.material.height > 0);
+  if(browserName==='webkit') assert.ok(row.material.paint.every(value=>value.toLowerCase()==='optimizequality'),'The portrait background must keep its interpolation on resize');
   const decoded=await page.evaluate(()=>window.__ASHFALL_ASSET_QA__?.getDecodedRequiredPaths?.());assert.ok(Array.isArray(decoded));
   // Required-asset cache readiness does not imply the actual DOM images have decoded and painted.
   const geometry=new Map();

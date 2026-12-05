@@ -156,6 +156,9 @@ function finalDefenseObjective(definition, state) {
   if (state.baseHp <= 0) return "装甲車が大破";
   if (state.over && state.won) return "西新防衛成功！";
   if (state.eventIndex < definition.timeline.length || state.enemySpawn?.pending?.length) {
+    if (state.fighters?.some(enemy => unresolvedEnemy(enemy) && enemy.combatReady !== false)) {
+      return "増援を迎撃！　装甲車を守れ";
+    }
     return "増援が来る！　装甲車を守れ";
   }
   const remaining = state.fighters?.filter(unresolvedEnemy).length;
