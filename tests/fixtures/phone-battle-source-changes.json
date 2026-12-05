@@ -1223,6 +1223,14 @@
     [
       "      {pendingSurvivalSettlement && <div className=\"result-save-blocker survival-settlement-blocker\" role=\"alertdialog\" aria-modal=\"true\" aria-label=\"Survival結果の保存\">",
       "      {pendingSurvivalSettlement && <div className=\"result-save-blocker survival-settlement-blocker\" role=\"alertdialog\" aria-modal=\"true\" aria-label=\"サバイバルの戦果を保存\">"
+    ],
+    [
+      "  applyBattlefieldSupplyDamage,\n  barricadeState,\n  battlefieldPlacementForbiddenZones,",
+      "  applyBattlefieldSupplyDamage,\n  battlefieldPlacementForbiddenZones,"
+    ],
+    [
+      "  const barricadeCondition = v100CorporateControlLabel(gameRef.current.definition) ? v100CorporateControlCondition(hud) : barricadeState(hud.barricadeHp) === \"BREACHED\" ? \"破壊\" : barricadeState(hud.barricadeHp) === \"BREACH IMMINENT\" ? \"大破\" : barricadeState(hud.barricadeHp) === \"BUCKLING\" ? \"損傷\" : \"健全\";",
+      "  const barricadeCondition = v100CorporateControlCondition(hud);"
     ]
   ],
   "app/manualAbilities.js": [

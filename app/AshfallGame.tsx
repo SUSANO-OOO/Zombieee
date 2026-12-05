@@ -521,7 +521,6 @@ import {
   advanceCommand,
   airstrikePlacementCheck,
   applyBattlefieldSupplyDamage,
-  barricadeState,
   battlefieldPlacementForbiddenZones,
   battlefieldSupplyPlacementCheck,
   cameraShakeAmplitude,
@@ -25825,7 +25824,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
 
   const healthPct = Math.max(0, hud.baseHp / hud.baseMaxHp * 100);
   const barricadePct = Math.max(0, hud.barricadeHp / hud.barricadeMaxHp * 100);
-  const barricadeCondition = v100CorporateControlLabel(gameRef.current.definition) ? v100CorporateControlCondition(hud) : barricadeState(hud.barricadeHp) === "BREACHED" ? "破壊" : barricadeState(hud.barricadeHp) === "BREACH IMMINENT" ? "大破" : barricadeState(hud.barricadeHp) === "BUCKLING" ? "損傷" : "健全";
+  const barricadeCondition = v100CorporateControlCondition(hud);
   const bossPct = hud.bossMax ? Math.max(0, hud.bossHp / hud.bossMax * 100) : 0;
   const bossPhase = hud.bossPhase ?? bossPhaseForHp(hud.bossHp, hud.bossMax, hud.bossKind);
   const isStationPlatformAssault = activeBattlefieldStageId === CAMPAIGN_STAGE_IDS.NISHIJIN_STATION_PLATFORM && hud.missionType === "assault";
