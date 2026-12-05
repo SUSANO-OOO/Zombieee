@@ -129,11 +129,25 @@ for(const browserName of matrix){
     const texture = new Image();
     texture.src = url;
     await texture.decode();
-    const paint = [...document.querySelectorAll('button.unit-card .portrait')].map(element => getComputedStyle(element).imageRendering);
-    return { url: texture.currentSrc, width: texture.naturalWidth, height: texture.naturalHeight, paint };
+    const cards = [...document.querySelectorAll('button.v100-deploy-card')];
+    const paint = cards.map(card => getComputedStyle(card.querySelector('.portrait')).imageRendering);
+    // The native crop can extend past the clipped portrait into the paper nameplate.
+    const headings = cards.map(card => {
+      const element = card.querySelector('.v100-deploy-heading');
+      const style = getComputedStyle(element);
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { kind: card.dataset.kind, x, y, width, height, imageRendering: style.imageRendering, usesMaterial: style.backgroundImage.includes(url) };
+    });
+    return { url: texture.currentSrc, width: texture.naturalWidth, height: texture.naturalHeight, paint, headings };
   }, materialUrl);
   assert.equal(row.material.url, materialUrl);
   assert.ok(row.material.width > 0 && row.material.height > 0);
+  assert.deepEqual(row.material.headings.map(heading => heading.kind), kinds);
+  assert.ok(row.material.headings.every(heading => heading.usesMaterial && heading.width > 0 && heading.height > 0));
+  if (browserName === 'webkit') {
+    assert.ok(row.material.headings.every(heading => heading.imageRendering.toLowerCase() === 'optimizequality'),
+      'The painted card heading must keep its interpolation on resize');
+  }
   if(browserName==='webkit') assert.ok(row.material.paint.every(value=>value.toLowerCase()==='optimizequality'),'The portrait background must keep its interpolation on resize');
   const decoded=await page.evaluate(()=>window.__ASHFALL_ASSET_QA__?.getDecodedRequiredPaths?.());assert.ok(Array.isArray(decoded));
   // Required-asset cache readiness does not imply the actual DOM images have decoded and painted.

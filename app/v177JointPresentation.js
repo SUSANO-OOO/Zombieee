@@ -19,7 +19,7 @@ import { V104_OMEGA_JOINT_ATLASES as omegaRightAtlases } from './v104OmegaJointD
 import { V177_FERAL_JOINT_ATLASES as feralAtlases } from './v177FeralJointData.js';
 import { V177_FUTAGO_JOINT_ATLASES as futagoAtlases } from './v177FutagoJointData.js';
 import { v177RangerCarryPose } from './v177RangerUpperMotion.js';
-import { v177RangerLowerBob, v177RangerStanceDrop } from './v177RangerLowerMotion.js';
+import { v177RangerLowerBob, v177RangerPrecisionBrace, v177RangerStanceDrop } from './v177RangerLowerMotion.js';
 import { drawV177RangerLower } from './v177RangerLowerPaint.js';
 import {v177RecessedMouthContour} from './v177MouthCavity.js';
 import { v177RangerFootPlacement } from './v177RangerFootPlacement.js';
@@ -672,12 +672,15 @@ export function v177RangerFootPlan(kind,plan,{actor,world,width,direction}={}) {
   const rig=atlas.lowerRig;
   let feet=v177RangerFootPlacement(rig,previous?.plan?.rangerFeet,input);
   if(!feet)return plan;
-  const brace=plan.rangerBraceY??0;
+  const requestedBrace=plan.rangerBraceY??0;
+  const precisionCrouch=requestedBrace>0 && plan.rangerManualJoint;
+  let brace=precisionCrouch ? v177RangerPrecisionBrace(rig,feet.phase,plan.lowerSettle,feet.targets,requestedBrace) : requestedBrace;
   let drop=v177RangerStanceDrop(rig,feet.phase,plan.lowerSettle,feet.targets,brace);
   if(drop===null||drop>12){
     // Neither a missing support nor an extreme separation should force a
     // deep or broken pose. Take the rig's authored standing support once.
     feet=v177RangerFootPlacement(rig,null,{...input,moving:false});
+    if(precisionCrouch)brace=v177RangerPrecisionBrace(rig,feet.phase,plan.lowerSettle,feet.targets,requestedBrace);
     drop=v177RangerStanceDrop(rig,feet.phase,plan.lowerSettle,feet.targets,brace);
   }
   plan={...plan,phase:feet.phase,
@@ -691,9 +694,10 @@ export function v177RangerFootPlan(kind,plan,{actor,world,width,direction}={}) {
     plan.upperRigPoses=[current,next===first?current:v177RangerCarryPose(rig.poses[next],feet.phase,plan.lowerSettle)];
     plan.upperOffsetY=v177RangerLowerBob(feet.phase,plan.lowerSettle);
   }
-  if(drop>0){
-    plan.rangerBraceY=brace+drop;
-    plan.upperOffsetY+=drop;
+  const resolvedBrace=brace+(drop??0);
+  if(resolvedBrace!==requestedBrace){
+    plan.rangerBraceY=resolvedBrace;
+    plan.upperOffsetY+=resolvedBrace-requestedBrace;
   }
   return plan;
 }
