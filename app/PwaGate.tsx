@@ -178,6 +178,32 @@ function InstallSteps({ steps }: { steps: Array<Record<string, unknown>> }) {
   );
 }
 
+function CopyDiagnostics({ text }: { text: string }) {
+  const [result, setResult] = useState<"idle" | "copied" | "manual">("idle");
+
+  useEffect(() => {
+    if (result !== "copied") return;
+    const timer = window.setTimeout(() => setResult("idle"), 2400);
+    return () => window.clearTimeout(timer);
+  }, [result]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setResult("copied");
+    } catch {
+      setResult("manual");
+    }
+  }
+
+  return <>
+    <button type="button" onClick={copy}>{result === "copied" ? "コピーしました" : "診断情報をコピー"}</button>
+    {result === "manual" && <label>診断情報を選択してコピーしてください
+      <textarea readOnly value={text} onFocus={event => event.currentTarget.select()} />
+    </label>}
+  </>;
+}
+
 export function PwaGate({ children }: { children: React.ReactNode }) {
   useGameModalScope();
   const [supported, setSupported] = useState(false);
@@ -212,7 +238,6 @@ export function PwaGate({ children }: { children: React.ReactNode }) {
   const [diagnostics, setDiagnostics] = useState<ReturnType<typeof describeFailureDiagnostics> | null>(null);
   const [stalledSince, setStalledSince] = useState<number | null>(null);
   const [stalledSeconds, setStalledSeconds] = useState(0);
-  const [copied, setCopied] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<unknown> } | null>(null);
   const [installStatus, setInstallStatus] = useState<"idle" | "requested" | "added">("idle");
   const addedToHomeScreen = installStatus === "added";
@@ -879,18 +904,6 @@ export function PwaGate({ children }: { children: React.ReactNode }) {
     userAgent: typeof navigator === "undefined" ? "" : navigator.userAgent,
   });
 
-  const copyDiagnostics = useCallback(() => {
-    const text = formatFailureDiagnostics(diagnostics);
-    if (!text) return;
-    void (async () => {
-      try {
-        await navigator.clipboard?.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2400);
-      } catch { /* a refused clipboard is not worth an error panel */ }
-    })();
-  }, [diagnostics]);
-
   const acceptInstallPrompt = useCallback(() => {
     const prompt = installPrompt;
     if (!prompt) return;
@@ -1019,6 +1032,8 @@ export function PwaGate({ children }: { children: React.ReactNode }) {
   const homeLaunchHint = "ホーム画面のアイコンを開き、「ダウンロードを開始」をタップしてください。";
   const downloadLostConnection = downloadState === "failed" && diagnostics?.failures.length
     && diagnostics.failures.every(({ reason }) => ["network", "timeout", "stall"].includes(reason));
+  const diagnosticText = formatFailureDiagnostics(diagnostics);
+  const copyDiagnostics = diagnosticText && <CopyDiagnostics key={diagnosticText} text={diagnosticText} />;
   const storagePanel = <aside onClickCapture={onPwaControlClick} className={storageHost ? "pwa-storage pwa-storage-inline" : "pwa-notice pwa-storage"} role={storageHost ? "region" : "dialog"} aria-label={storageHost ? "アプリのデータ管理" : "データ管理"}>
     <h3>アプリの容量・更新</h3>
     {!standalone && guidance && <details className="pwa-return-install-help">
@@ -1046,7 +1061,7 @@ export function PwaGate({ children }: { children: React.ReactNode }) {
       <div><dt>scope</dt><dd>{registrationScope ?? baseUrl}</dd></div>
       {error && <div><dt>エラーの詳細</dt><dd style={{ overflowWrap: "anywhere" }}>{error}</dd></div>}
     </dl></details>
-    {diagnostics && <div className="pwa-failure-summary"><p className="pwa-warning">直近の失敗：{diagnostics.kind}／{diagnostics.failureCount}件{diagnostics.failures[0] ? `／${diagnostics.failures[0].reason}` : ""}</p><div className="pwa-actions"><button type="button" onClick={copyDiagnostics}>{copied ? "コピーしました" : "診断情報をコピー"}</button><button type="button" onClick={() => setDiagnostics(null)}>診断を消去</button></div></div>}
+    {diagnostics && <div className="pwa-failure-summary"><p className="pwa-warning">直近の失敗：{diagnostics.kind}／{diagnostics.failureCount}件{diagnostics.failures[0] ? `／${diagnostics.failures[0].reason}` : ""}</p><div className="pwa-actions">{copyDiagnostics}<button type="button" onClick={() => setDiagnostics(null)}>診断を消去</button></div></div>}
     {saveEnvironment && <aside className="save-environment-badge" data-save-environment={saveEnvironment.kind} data-save-origin={saveEnvironment.origin} aria-label="セーブ保存環境"><span><b>{saveEnvironment.label}</b><code>{saveEnvironment.origin}</code></span><small>{saveEnvironment.storageScope}　{saveEnvironment.isolationNotice}</small></aside>}
     {errorMessage && <p role="alert" className="pwa-warning">{errorMessage}</p>}
     <p className="pwa-hint pwa-storage-save-safety">削除するのは、再ダウンロードできるゲーム本体です。セーブデータは保持されます。</p>
@@ -1248,9 +1263,7 @@ export function PwaGate({ children }: { children: React.ReactNode }) {
                         <li><span>ほか {diagnostics.failures.length - 6} 件</span></li>
                       )}
                     </ul>
-                    <button type="button" onClick={copyDiagnostics}>
-                      {copied ? "コピーしました" : "診断情報をコピー"}
-                    </button>
+                    {copyDiagnostics}
                   </details>
                 )}
                 <div className="pwa-actions pwa-secondary-actions">
