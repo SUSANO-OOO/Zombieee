@@ -9,7 +9,7 @@ import ts from 'typescript';
 import {MANUAL_ABILITY_REGISTRY,createManualAbilityRuntime,beginManualAbility,advanceManualAbility} from '../app/manualAbilities.js';
 import {V177_JOINT_ATLASES,v177JointPose,v177RangerFootPlan,drawV177JointPose,v177RenderedWeightedLowerReceipt,v177RenderedJointWeaponSocket,v177JointCycleDistance} from '../app/v177JointPresentation.js';
 import {V177_JOINT_ATLASES as authoredAtlases} from '../app/v177JointData.js';
-import {createV177RangerLowerPose,v177RangerLowerPose} from '../app/v177RangerLowerMotion.js';
+import {createV177RangerLowerPose,v177RangerLowerPose,v177RangerPrecisionBrace} from '../app/v177RangerLowerMotion.js';
 import {createV177RangerLowerPainter,paintV177RangerLower,getV177RangerLowerPaintSnapshot} from '../app/v177RangerLowerPaint.js';
 const atlas=V177_JOINT_ATLASES.ranger,rig=atlas.lowerRig,sha=b=>createHash('sha256').update(b).digest('hex');
 const source='assets/source/v100/joints/ranger-r1/',motion=JSON.parse(gunzipSync(await readFile(source+'motion.json.gz')));
@@ -284,6 +284,28 @@ test('failed growth while the alternate surface is active still permits an old-s
   painter.context.createImageData=allocate;
   const recovered=paint(96,phase);
   assert.deepEqual(recovered.receipt,expected.receipt);assert.deepEqual(recovered.call.pixels,expected.call.pixels);
+});
+
+test('precision recoil keeps the raised rear trouser leg from painting the same sample twice',()=>{
+  // macOS 844x340, ID 8, render 15167. Preserve the logged ankle positions.
+  const x=692.8878407043235,y=325,width=86.30769230769232,height=80.55384615384615;
+  const phase=.4193271971600936,settle=0,scale=844/960;
+  const feet=[686.221757775993,697.3830330120157].map((worldX,i)=>[
+    240+(worldX-x)/(width/480),rig.legs[i].groundAnkle-[3.6838291693101604,0][i],0,
+  ]);
+  const brace=v177RangerPrecisionBrace(rig,phase,settle,feet,34);
+  assert.ok(brace>0 && brace<34);
+  const painter=createV177RangerLowerPainter(image(),rig);
+  for(const facing of [-1,1]) for(const offset of [0,.25,.5,.75]){
+    const {ctx}=main({width:844,height:340,matrix:[facing*scale,0,0,scale,x*scale+offset,y*scale+(340-540*scale)/2]});
+    const receipt=paintV177RangerLower(painter,ctx,phase,settle,-width/2,-height*86/89.6,width,height,feet,brace);
+    assert.equal(receipt.duplicateWithinPart,0);
+    assert.equal(receipt.degenerate,0);
+  }
+  const lower=v177RangerLowerPose(rig,phase,settle,undefined,feet,brace);
+  for(const [i,joint] of lower.joints.entries()){
+    assert.ok(Math.hypot(joint[4]-feet[i][0],joint[5]-feet[i][1])<1e-8);
+  }
 });
 
 test('stopped Ranger cloth keeps one coverage per sample without changing vertices, UV or original legs',()=>{
