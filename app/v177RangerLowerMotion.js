@@ -5,6 +5,22 @@ const clamp=p=>Math.max(0,Math.min(1,Number(p)||0));
 const smooth=p=>{const t=clamp(p);return t*t*(3-2*t);};
 export const v177RangerLowerBob=(phase,settle)=>1.2*Math.cos(cycle(phase)*4*Math.PI)*(1-clamp(settle));
 
+// A deep precision crouch can fold the inner edges of two original trouser
+// panels across one another. Limit knee flexion against each actual ankle,
+// retaining at least 80% of full leg extension while lowering the pelvis.
+export function v177RangerPrecisionBrace(rig, phase, settle, feet, requested) {
+  if (requested <= 0) return 0;
+  const bob = v177RangerLowerBob(phase, settle);
+  let depth = requested;
+  for (const [i, leg] of rig.legs.entries()) {
+    const dx = feet[i][0] - leg.hip[0];
+    const extension = .8 * (leg.upperLength + leg.lowerLength);
+    const minHeight = Math.sqrt(Math.max(0, extension * extension - dx * dx));
+    depth = Math.min(depth, feet[i][1] - leg.hip[1] - bob - minHeight);
+  }
+  return Math.max(0, depth);
+}
+
 // Choose the smallest pelvis drop that keeps both planned boots and the
 // authored bone lengths. A lane change or interrupted step can briefly put
 // a world-space boot just beyond its leg even when the preceding pose was valid.
