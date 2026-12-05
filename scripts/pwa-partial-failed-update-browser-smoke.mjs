@@ -508,14 +508,9 @@ function attachDiagnostics(page) {
       && ["other", "media"].includes(entry.resourceType) && !entry.isNavigationRequest) {
       titleRequests.set(request, entry);
       nativeTitleBindings.push(request.headerValue("range").then(range => { entry.range = range; }).catch(() => {}));
-      nativeTitleBindings.push(page.locator('audio[data-v100-title-voice="true"]').evaluateAll((elements, expected) => {
-        const audio = elements.find(element => element instanceof HTMLAudioElement && element.preload === "auto" && element.src === expected);
-        return {
-          nativeTitlePreload: Boolean(audio),
-          readyState: audio?.readyState,
-          titleTimeline: [...window.__PWA_TITLE_TIMELINE__],
-        };
-      }, request.url()).then(observation => Object.assign(entry, observation)).catch(() => {}));
+      nativeTitleBindings.push(page.locator('audio[data-v100-title-voice="true"]').evaluateAll((elements, expected) =>
+        elements.some(element => element instanceof HTMLAudioElement && element.preload === "auto" && element.src === expected),
+      request.url()).then(bound => { entry.nativeTitlePreload = bound; }).catch(() => {}));
     }
   });
   page.on("console", (message) => {
@@ -575,20 +570,8 @@ async function openPersistent(userDataDir) {
         return connect.call(this, target, ...args);
       };
     }
-    const titleTimeline = [];
-    window.__PWA_TITLE_TIMELINE__ = titleTimeline;
-    const recordTitle = event => {
-      if (titleTimeline.length < 12) titleTimeline.push({ event, at: Date.now() });
-    };
-    document.addEventListener("pointerdown", event => {
-      if (event.target instanceof Element && event.target.closest(".v100-start-screen")) recordTitle("pointerdown");
-    }, true);
     const play = HTMLMediaElement.prototype.play;
-    HTMLMediaElement.prototype.play = function() {
-      if (this.matches('audio[data-v100-title-voice="true"]')) recordTitle("play");
-      this.muted = true;
-      return play.call(this);
-    };
+    HTMLMediaElement.prototype.play = function() { this.muted = true; return play.call(this); };
   });
   await context.addInitScript(({ key, raw, commitKey, legacyKeys }) => {
     Object.defineProperty(window.navigator, "standalone", { value: true, configurable: true });
@@ -1268,6 +1251,7 @@ try {
     browserRequests: candidateEntryBrowserTitleRequests,
     serverRequests: candidateEntryTitleServerRequests,
     hash: titleVoiceAsset?.hash,
+    bytes: titleVoiceAsset?.bytes,
     cacheByPhase: {
       'candidate-unqualified-incident-entry': hashesBeforeCandidateEntry,
       'candidate-unqualified-recovery-entry': hashesBeforeRecovery,
