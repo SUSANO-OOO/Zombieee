@@ -20,8 +20,12 @@ test('the final boss objective follows remaining reinforcements, not an intact o
  const fighters=[{side:'zombie',hp:5},{side:'human',hp:9},{side:'zombie',hp:0}];
  const field={...s,fighters,eventIndex:d.timeline.length,enemySpawn:{pending:[]}};
  assert.equal(objectiveForBattle(d,field),'装甲車を守れ！　残り1体');
- assert.equal(objectiveForBattle(d,{...field,eventIndex:field.eventIndex-1}),'増援が来る！　装甲車を守れ');
- assert.equal(objectiveForBattle(d,{...field,enemySpawn:{pending:[{}]}}),'増援が来る！　装甲車を守れ');
+ for(const incoming of [{eventIndex:field.eventIndex-1},{enemySpawn:{pending:[{}]}}]){
+  assert.equal(objectiveForBattle(d,{...field,...incoming}),'増援を迎撃！　装甲車を守れ');
+  const inactive=[{side:'human',hp:9},{side:'zombie',hp:0},{side:'zombie',hp:5,combatReady:false},
+   {side:'zombie',hp:5,kind:'gate-eater',contained:true}];
+  assert.equal(objectiveForBattle(d,{...field,...incoming,fighters:inactive}),'増援が来る！　装甲車を守れ');
+ }
  assert.equal(objectiveForBattle(d,{...field,fighters:[]}),'装甲車を守れ！');
  assert.equal(objectiveForBattle(d,{...field,over:true,won:true,fighters:[]}),'西新防衛成功！');
  assert.equal(objectiveForBattle(d,{...field,baseHp:0}),'装甲車が大破');

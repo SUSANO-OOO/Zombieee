@@ -129,10 +129,12 @@ for(const browserName of matrix){
     const texture = new Image();
     texture.src = url;
     await texture.decode();
-    return { url: texture.currentSrc, width: texture.naturalWidth, height: texture.naturalHeight };
+    const paint = [...document.querySelectorAll('button.unit-card .portrait')].map(element => getComputedStyle(element).imageRendering);
+    return { url: texture.currentSrc, width: texture.naturalWidth, height: texture.naturalHeight, paint };
   }, materialUrl);
   assert.equal(row.material.url, materialUrl);
   assert.ok(row.material.width > 0 && row.material.height > 0);
+  if(browserName==='webkit') assert.ok(row.material.paint.every(value=>value.toLowerCase()==='optimizequality'),'The portrait background must keep its interpolation on resize');
   const decoded=await page.evaluate(()=>window.__ASHFALL_ASSET_QA__?.getDecodedRequiredPaths?.());assert.ok(Array.isArray(decoded));
   // Required-asset cache readiness does not imply the actual DOM images have decoded and painted.
   const geometry=new Map();
