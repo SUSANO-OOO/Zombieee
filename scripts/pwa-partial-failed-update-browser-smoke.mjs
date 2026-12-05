@@ -487,6 +487,7 @@ const baseUrl = `http://127.0.0.1:${address.port}${scopePath}`;
 
 const nativeTitleBindings = [];
 function attachDiagnostics(page) {
+  const titleRequests = new WeakMap();
   page.on("request", (request) => {
     if (currentLabel !== "candidate") return;
     let url;
@@ -505,7 +506,11 @@ function attachDiagnostics(page) {
     candidateBrowserTransportRequests.push(entry);
     if (url.pathname === new URL(V100_TITLE_VOICE.src.slice(1), baseUrl).pathname
       && ["other", "media"].includes(entry.resourceType) && !entry.isNavigationRequest) {
-      nativeTitleBindings.push(page.locator('audio[data-v100-title-voice="true"]').evaluateAll((elements, expected) => elements.some(element => element instanceof HTMLAudioElement && element.preload === "auto" && element.src === expected), request.url()).then(bound => { entry.nativeTitlePreload = bound; }).catch(() => {}));
+      titleRequests.set(request, entry);
+      nativeTitleBindings.push(request.headerValue("range").then(range => { entry.range = range; }).catch(() => {}));
+      nativeTitleBindings.push(page.locator('audio[data-v100-title-voice="true"]').evaluateAll((elements, expected) =>
+        elements.some(element => element instanceof HTMLAudioElement && element.preload === "auto" && element.src === expected),
+      request.url()).then(bound => { entry.nativeTitlePreload = bound; }).catch(() => {}));
     }
   });
   page.on("console", (message) => {
@@ -519,12 +524,20 @@ function attachDiagnostics(page) {
     (teardown ? diagnostics.teardown : diagnostics.pageErrors).push(entry);
   });
   page.on("response", (response) => {
+    const title = titleRequests.get(response.request());
+    if (title) {
+      title.responseStatus = response.status();
+      title.fromServiceWorker = response.fromServiceWorker();
+      nativeTitleBindings.push(response.headerValue("content-range").then(range => { title.contentRange = range; }).catch(() => {}));
+    }
     if (response.status() >= 400 && response.status() !== 503) {
       const entry = { phase: diagnosticPhase, url: response.url(), status: response.status() };
       (teardown ? diagnostics.teardown : diagnostics.httpErrors).push(entry);
     }
   });
   page.on("requestfailed", (request) => {
+    const title = titleRequests.get(request);
+    if (title) title.failure = request.failure()?.errorText;
     const entry = {
       phase: diagnosticPhase,
       url: request.url(),
@@ -1238,6 +1251,7 @@ try {
     browserRequests: candidateEntryBrowserTitleRequests,
     serverRequests: candidateEntryTitleServerRequests,
     hash: titleVoiceAsset?.hash,
+    bytes: titleVoiceAsset?.bytes,
     cacheByPhase: {
       'candidate-unqualified-incident-entry': hashesBeforeCandidateEntry,
       'candidate-unqualified-recovery-entry': hashesBeforeRecovery,
