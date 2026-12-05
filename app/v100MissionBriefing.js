@@ -1,7 +1,7 @@
 import { V100_STAGE_BY_ID } from "./v100Registry.js";
 import { v100BasePresentationFor } from "./v100BasePresentation.js";
 import { V100_NODE_PROFILES, V100_SUPPLY_VALVE_STAGE } from "./v100MissionNodes.js";
-import { V100_RAIL_EVACUATION_STAGE } from "./v100RailEvacuation.js";
+import { V100_RAIL_EVACUATION, V100_RAIL_EVACUATION_STAGE } from "./v100RailEvacuation.js";
 import { V100_RESCUE_CONTROL, V100_RESCUE_CONTROL_STAGE } from "./v100RescueControl.js";
 import { V100_CENTRAL_SEAL, V100_CENTRAL_SEAL_STAGE } from "./v100CentralSeal.js";
 import { V100_BAY_EVACUATION_STAGE } from "./v100BayEvacuation.js";
@@ -39,11 +39,12 @@ export function v100MissionThreatsFor(stageId) {
 export function v100MissionBriefingFor(stageId) {
   const stage = V100_STAGE_BY_ID[stageId];
   if (!stage) return null;
+  if (stage.number === 4) return { mode: "advance", origin: "部隊", target: "感染中継点", verb: "破壊" };
   if (stageId === V100_SUPPLY_VALVE_STAGE) {
-    return { mode: "advance", origin: "供給弁", target: "待機室", verb: "供給管を復旧" };
+    return { mode: "advance", origin: "待機室への供給弁", target: "感染核", verb: "供給管を復旧し、MOTHERを倒して核を破壊" };
   }
   if (stageId === V100_RAIL_EVACUATION_STAGE) {
-    return { mode: "sequence", count: 3, countUnit: "本", label: "赤いレバー", verb: "引いて民間車両を逃がす" };
+    return { mode: "sequence", count: V100_RAIL_EVACUATION.powerCount, countUnit: "本", label: "赤いレバー", verb: "引いて民間車両を逃がし、オオグチを倒す" };
   }
   if (stageId === V100_BAY_EVACUATION_STAGE) {
     return { mode: "escort", origin: "避難者十二人", target: "非常口", verb: "クロメを退け、避難路を守る" };
@@ -77,7 +78,8 @@ export function v100MissionBriefingFor(stageId) {
   const node = V100_NODE_PROFILES[stageId];
   if (node) return { mode: "sequence", count: stage.objectiveId.includes("four") ? 4 : 3, label: node.label, verb: node.verb };
   const vehicle = V100_MISSION_VEHICLES[stageId];
-  if (vehicle) return { mode: "escort", origin: vehicle.count === 3 ? "冷蔵車3台" : vehicle.targetLabel, target: vehicle.destinationLabel ?? "目的地", verb: vehicle.count === 3 ? "追い込んで確保する" : "護送" };
+  if (vehicle?.count === 3) return { mode: "escort", origin: "冷蔵車3台", target: vehicle.destinationLabel, verb: "封鎖地点に追い込み、最後まで守る" };
+  if (vehicle) return { mode: "escort", origin: vehicle.targetLabel, target: vehicle.destinationLabel ?? "出口", verb: "到着後も残る敵を倒して守る" };
   if (stage.number === 24) return { mode: "advance", origin: "中央制御盤", target: "フタゴ", verb: "制御を止めて二体を撃破" };
   if (stage.number === 25) return { mode: "hold", origin: "医療物資", target: "変異ムガリアン社長", verb: "医療物資を守って撃破" };
   if (stageId === V100_RESEARCH_CORE_STAGE) {

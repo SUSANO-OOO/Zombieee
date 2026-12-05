@@ -21,7 +21,7 @@ test("the waiting room's supply valve is active and preloaded only for its own s
   const withValve = V100_STAGE_IDS.filter(id => v100BattleDefinitionFor(id).missionConfig.supplyValve);
   assert.deepEqual(withValve, [stageId]);
   assert.deepEqual(v100MissionBriefingFor(stageId), {
-    mode: "advance", origin: "供給弁", target: "待機室", verb: "供給管を復旧",
+    mode: "advance", origin: "待機室への供給弁", target: "感染核", verb: "供給管を復旧し、MOTHERを倒して核を破壊",
   });
   const plan = requiredBattleAssetPlan({ stageId });
   assert.ok(plan.paths.includes(V100_NODE_ART));
