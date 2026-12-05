@@ -12,6 +12,7 @@ import { V100_MISSION_VEHICLES } from "./v100MissionVehicles.js";
 import { V100_DEFENSE_OBJECTIVES } from "./v100DefenseObjectives.js";
 import { CLINICAL_RESCUE_COUNT, V100_CLINICAL_STAGE } from "./v100ClinicalRescue.js";
 import { V100_ARMORY_STAGE, V100_ARMORY_VEHICLE_NAME, V100_CORPORATE_CONTROLS, V100_LURE_CONTROL_NAME, V100_LURE_CONTROL_STAGE } from "./v100CorporateControl.js";
+import { V100_RESEARCH_CORE_STAGE, V100_RESEARCH_TARGETS } from "./v100ResearchCore.js";
 import { v100BattleDefinitionFor } from "./v100BattleAdapter.js";
 import { ENEMY_CONTENT } from "./content/enemyCatalog.js";
 
@@ -79,12 +80,16 @@ export function v100MissionBriefingFor(stageId) {
   if (vehicle) return { mode: "escort", origin: vehicle.count === 3 ? "冷蔵車3台" : vehicle.targetLabel, target: vehicle.destinationLabel ?? "目的地", verb: vehicle.count === 3 ? "追い込んで確保する" : "護送" };
   if (stage.number === 24) return { mode: "advance", origin: "中央制御盤", target: "フタゴ", verb: "制御を止めて二体を撃破" };
   if (stage.number === 25) return { mode: "hold", origin: "医療物資", target: "変異ムガリアン社長", verb: "医療物資を守って撃破" };
-  if (stage.number === 29) return { mode: "dual-target", targets: ["国外起動回線", "感染源原株"], verb: "両方を破壊" };
+  if (stageId === V100_RESEARCH_CORE_STAGE) {
+    const [line, stock] = V100_RESEARCH_TARGETS;
+    return { mode: "advance", origin: line.label, target: stock.label, verb: "回線を止めてから原株を破壊" };
+  }
+  if (stage.number === 30) return { mode: "hold", origin: "装甲車", target: "TAKUYA-Ωと増援", verb: "最後の増援を倒すまで装甲車を守る" };
   if (stage.missionType === "timed-defense") return { mode: "hold", origin: V100_DEFENSE_OBJECTIVES[stageId]?.label ?? "防衛線", target: "敵", verb: "近づく敵を食い止める" };
   const control = V100_CORPORATE_CONTROLS[stageId];
   if (stage.missionType === "boss") {
     if (control) return { mode: "advance", origin: "部隊", target: control, verb: "ボスを倒して装置を壊す" };
-    if (stage.number === 3 || stage.number === 30) return { mode: "advance", origin: "部隊", target: "ボス", verb: "ボスと残りの敵を倒す" };
+    if (stage.number === 3) return { mode: "advance", origin: "部隊", target: "ボス", verb: "ボスと残りの敵を倒す" };
     return { mode: "advance", origin: "部隊", target: "ボス・感染核", verb: "ボスを倒し、感染核を壊す" };
   }
   return { mode: "advance", origin: "部隊", target: control ?? "感染拠点", verb: "制圧" };

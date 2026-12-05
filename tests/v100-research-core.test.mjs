@@ -1,3 +1,4 @@
+import { v100MissionBriefingFor } from "../app/v100MissionBriefing.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
@@ -13,6 +14,10 @@ const fresh=()=>({definition,baseHp:680,barricadeHp:1000,barricadeVulnerable:tru
 test("both real research targets and all six enemy waves must resolve; aggregate HP cannot substitute",()=>{
  const game=fresh();assert.equal(definition.timeline.length,6);
  assert.match(objectiveForBattle(definition,game),/0\/2/);
+ const briefing = v100MissionBriefingFor(definition.stageId);
+ assert.equal(briefing.mode, "advance");
+ assert.deepEqual([briefing.origin, briefing.target], game.researchCoreTargets.map(target => target.label));
+ assert.match(briefing.verb, /回線を止めてから原株を破壊/);
  const first=researchCoreAttackTarget(game,{x:875,y:250});
  assert.equal(first.researchTargetId,"overseas-activation-line");
  assert.equal(applyEnemyBaseDamage(game,200,"source-stock"),0);
