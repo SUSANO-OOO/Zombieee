@@ -572,9 +572,18 @@ export class AudioMixer {
         }
         // Start both unlock APIs in the gesture task, before awaiting either.
         const outputReady = this.audioOutput.prepare();
-        const contextReady = this.context.state !== "running" && typeof this.context.resume === "function"
-          ? this.#resumeContextWithTimeout(this.context) : Promise.resolve();
+        const context = this.context;
+        const wasRunning = context.state === "running";
+        const contextReady = !wasRunning && typeof context.resume === "function"
+          ? this.#resumeContextWithTimeout(context) : Promise.resolve();
         await Promise.all([outputReady, contextReady]);
+        // A pending pagehide suspend can land during play(). Its statechange
+        // joins this unlock, so resume here only if we skipped the first call.
+        if (wasRunning && context === this.context && !this.disposed && !this.lifecycleHidden
+          && lifecycleGeneration === this.lifecycleGeneration && typeof context.resume === "function"
+          && (context.state === "suspended" || context.state === "interrupted")) {
+          await this.#resumeContextWithTimeout(context);
+        }
         if (this.lifecycleHidden || lifecycleGeneration !== this.lifecycleGeneration) {
           this.audioOutput?.pause();
           if (this.context?.state === "running" && typeof this.context.suspend === "function") {

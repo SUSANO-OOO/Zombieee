@@ -135,6 +135,52 @@ test("the game mixer unlocks native output and context in one task and recovers 
   await mixer.dispose(); assert.equal(f.tracks[0].stops, 1);
 });
 
+for (const transition of ["foreground", "hidden-again", "resume-denied"]) {
+  test(`late background suspension during native pageshow playback: ${transition}`, async () => {
+    const f = fixture();
+    const mixer = createAudioMixer({ contextFactory: () => f.context,
+      enableAcknowledgementTone: false, logger: { warn() {} } });
+    mixer.attachUnlock(f.win);
+    try {
+      assert.equal(await mixer.unlock(), true);
+      // WebKit can still report running when pageshow starts the media element.
+      // Finish the earlier suspend while play() is still settling.
+      let finishSuspend, finishPlay;
+      const suspend = f.context.suspend.bind(f.context);
+      f.context.suspend = () => new Promise(resolve => { finishSuspend = () => resolve(suspend()); });
+      const sink = f.elements[0], play = sink.play.bind(sink);
+      sink.play = () => { play(); return new Promise(resolve => { finishPlay = resolve; }); };
+      f.win.dispatchEvent(new Event("pagehide"));
+      f.win.dispatchEvent(new Event("pageshow"));
+      assert.equal(f.context.state, "running");
+      assert.equal(sink.paused, false);
+      if (transition === "resume-denied") f.context.resume = async () => {
+        f.order.push("resume");
+        throw new DOMException("Tap required", "NotAllowedError");
+      };
+      finishSuspend();
+      assert.equal(f.context.state, "suspended");
+      if (transition === "hidden-again") f.win.dispatchEvent(new Event("pagehide"));
+      finishPlay();
+      await wait(0);
+      assert.equal(f.elements.length, 1);
+      assert.equal(f.order.filter(action => action === "resume").length, transition === "hidden-again" ? 1 : 2);
+      assert.equal(sink.plays, 2);
+      if (transition === "foreground") {
+        assert.equal(mixer.getAudioStatus().state, "running");
+        assert.equal(f.context.state, "running");
+        assert.equal(sink.paused, false);
+      } else {
+        assert.equal(f.context.state, "suspended");
+        if (transition === "hidden-again") assert.equal(sink.paused, true);
+        else assert.equal(mixer.getAudioStatus().needsGesture, true);
+      }
+    } finally {
+      await mixer.dispose();
+    }
+  });
+}
+
 test("credits and postcredits share one media output while preserving gains, cursors and owner handoff", async () => {
   const f = fixture(); f.context.state = "running";
   const music = f.doc.createElement(), ending = f.doc.createElement();
