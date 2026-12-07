@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import vm from "node:vm";
 
 import {
   ASSET_LOAD_SESSION_DEADLINE_MS,
@@ -262,4 +263,24 @@ test("deduplicated shared paths notify every image consumer", async () => {
   assert.equal(loadCount, 1);
   assert.deepEqual(assigned.map(([kind]) => kind), ["walker", "runner"]);
   assert.equal(assigned[0][1], assigned[1][1]);
+});
+
+test("campaign departure covers decoded assets until the current battle frame is painted", async () => {
+  const source = await readFile(new URL("../app/AshfallGame.tsx", import.meta.url), "utf8");
+  const expression = source.match(/const battleVisible = ([^;]+);/u)?.[1];
+  assert.ok(expression);
+  const visible = (overrides = {}) => vm.runInNewContext(expression, {
+    screen: "battle", externalSessionActive: true, assetsReady: true, assetError: false,
+    paintedGeneration: 2, assetReadiness: { generation: 2 }, ...overrides,
+  });
+  assert.equal(visible(), true);
+  assert.equal(visible({ screen: "title" }), false);
+  assert.equal(visible({ paintedGeneration: null }), false);
+  assert.equal(visible({ paintedGeneration: 1 }), false);
+  assert.equal(visible({ assetError: true }), false);
+  assert.equal(visible({ assetsReady: false }), false);
+  assert.equal(visible({ externalSessionActive: false, paintedGeneration: null }), true);
+  assert.match(source, /externalSession && !battleVisible && <V100BattleDeparture/u);
+  const loop = source.slice(source.indexOf("const loop = (now: number)"), source.indexOf("performanceCounters.renderFrames += 1"));
+  assert.ok(loop.indexOf("drawWorld(") >= 0 && loop.indexOf("setPaintedGeneration(") > loop.indexOf("drawWorld("));
 });
