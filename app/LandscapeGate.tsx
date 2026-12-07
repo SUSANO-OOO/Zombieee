@@ -1,17 +1,11 @@
 "use client";
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { LANDSCAPE_BLOCK_QUERY, readLandscape } from "./landscapePolicy.js";
+import { subscribeLandscape, readLandscape } from "./landscapePolicy.js";
 import "./LandscapeGate.css";
 
-const subscribe = (notify: () => void) => {
-  const media = window.matchMedia(LANDSCAPE_BLOCK_QUERY);
-  media.addEventListener("change", notify);
-  return () => media.removeEventListener("change", notify);
-};
-
 export function LandscapeGate({ children }: { children: ReactNode }) {
-  const landscape = useSyncExternalStore(subscribe, readLandscape, () => false);
+  const landscape = useSyncExternalStore(subscribeLandscape, readLandscape, () => false);
   const [opened, setOpened] = useState(false);
   if (landscape && !opened) setOpened(true);
   return <div className="landscape-gate" data-landscape-ready={landscape}>

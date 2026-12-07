@@ -115,6 +115,7 @@ import {
   crawlerDeploymentRenderPlan,
   createCrawlerDoorRuntime,
 } from "./crawlerDeployment.js";
+import { observeForegroundLayout, subscribeLandscape } from "./landscapePolicy.js";
 import { analyzeDeploymentCompositePixels } from "./deploymentCompositePixelAudit.js";
 import {
   clearViewportSafeAreaInlineOverride,
@@ -10799,12 +10800,12 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     document.addEventListener("visibilitychange", onVisibilityChange, { passive: true });
     window.addEventListener("pagehide", onPageHide, { passive: true });
     window.addEventListener("pageshow", onPageShow, { passive: true });
-    rotation.addEventListener("change", onVisibilityChange);
+    const stopLandscape = subscribeLandscape(onVisibilityChange);
     return () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
-      rotation.removeEventListener("change", onVisibilityChange);
+      stopLandscape();
     };
   }, []);
 
@@ -15416,11 +15417,17 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
 
   useEffect(() => {
     const syncVisualViewport = () => {
+      if (document.visibilityState === "hidden") return;
       const viewport = window.visualViewport;
       const width = viewport?.width ?? window.innerWidth;
       const height = viewport?.height ?? window.innerHeight;
       const offsetLeft = viewport?.offsetLeft ?? 0;
       const offsetTop = viewport?.offsetTop ?? 0;
+      // Do not collapse the entire battle surface when WebKit reports a
+      // transient empty or off-screen visual viewport during restoration.
+      if (![width, height, offsetLeft, offsetTop].every(Number.isFinite)
+        || width <= 0 || height <= 0 || offsetLeft + width <= 0 || offsetTop + height <= 0
+        || offsetLeft >= window.innerWidth || offsetTop >= window.innerHeight) return;
       const root = document.documentElement;
       root.style.setProperty("--app-viewport-width", `${width}px`);
       root.style.setProperty("--app-viewport-height", `${height}px`);
@@ -15452,15 +15459,13 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     syncVisualViewport();
     window.addEventListener("resize", syncVisualViewport);
     window.addEventListener("orientationchange", syncVisualViewport);
-    window.addEventListener("pageshow", syncVisualViewport);
-    document.addEventListener("visibilitychange", syncVisualViewport, { passive: true });
+    const stopForeground = observeForegroundLayout(syncVisualViewport);
     window.visualViewport?.addEventListener("resize", syncVisualViewport);
     window.visualViewport?.addEventListener("scroll", syncVisualViewport);
     return () => {
       window.removeEventListener("resize", syncVisualViewport);
       window.removeEventListener("orientationchange", syncVisualViewport);
-      window.removeEventListener("pageshow", syncVisualViewport);
-      document.removeEventListener("visibilitychange", syncVisualViewport);
+      stopForeground();
       window.visualViewport?.removeEventListener("resize", syncVisualViewport);
       window.visualViewport?.removeEventListener("scroll", syncVisualViewport);
       clearViewportSafeAreaInlineOverride(document.documentElement);
@@ -25808,7 +25813,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     document.addEventListener("visibilitychange", onVisibilityChange, { passive: true });
     window.addEventListener("pagehide", onPageHide, { passive: true });
     window.addEventListener("pageshow", onPageShow, { passive: true });
-    rotation.addEventListener("change", onVisibilityChange);
+    const stopLandscape = subscribeLandscape(onVisibilityChange);
     requestFrame();
     return () => {
       active = false;
@@ -25818,7 +25823,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
-      rotation.removeEventListener("change", onVisibilityChange);
+      stopLandscape();
     };
   }, [announceBossEntrance, assetError, assetsReady, chooseAction, dispatchBattleStoryEvents, externalBattleMode, graphicsProfileView.renderHz, playBattleSemanticCue, playCue, playEnemyContactCue, playEndJingle, playManualAbilityTimelineCue, playProductionCue, qaMode, qaScenario, queueManualAbilityTimelineCue, resumeBattleAudioLoops, screen, stopMusic, stopSfx, syncMusicMode]);
 
