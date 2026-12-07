@@ -165,15 +165,27 @@ function finalDefenseObjective(definition, state) {
   return remaining ? `装甲車を守れ！　残り${remaining}体` : "装甲車を守れ！";
 }
 
+function twinControlObjective(definition, state) {
+  if (state.barricadeHp > 0) return state.bossDefeated ? "中央制御盤を止める" : definition.objective;
+  // The panel can break several waves before the twins enter. A fallen ally
+  // who turned still blocks the next squad, even after both guards are gone.
+  const nextWave = definition.timeline[state.eventIndex];
+  if (!state.bossDefeated && !nextWave) return "連携解除・フタゴを撃破";
+  const wave = definition.timeline[state.eventIndex - 1]?.wave;
+  const target = wave && !state.bossDefeated ? `第${wave}波の敵` : "敵";
+  if (state.enemySpawn?.pending?.length) return `${target}を迎撃`;
+  const remaining = state.fighters?.filter(unresolvedEnemy).length;
+  if (remaining) return `${target}を倒す（残り${remaining}体）`;
+  if (nextWave) return nextWave.units.includes(definition.bossEnemyKind) ? "フタゴの出現に備える" : "次の波に備える";
+  return state.bossDefeatPending ? "フタゴを撃破" : "昇降路を確保";
+}
+
 export function objectiveForBattle(definition, state) {
   if (definition.missionConfig?.armoryKey) {
     const status = v100ArmoryKeyStatus(definition, state);
     return status === "protected" ? V100_ARMORY_OBJECTIVE : V100_ARMORY_STATUS_LABELS[status];
   }
-  if (definition.missionConfig?.twinControl) {
-    if (state.barricadeHp > 0) return definition.objective;
-    return state.bossDefeated ? "昇降路を確保" : "連携解除・フタゴを撃破";
-  }
+  if (definition.missionConfig?.twinControl) return twinControlObjective(definition, state);
   if (definition.missionConfig?.medicalDefense) {
     return state.bossDefeated ? "医療物資を確保" : definition.objective;
   }

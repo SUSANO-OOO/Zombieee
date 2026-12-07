@@ -164,6 +164,36 @@ test("the armory is cleared only after the actual command vehicle is stopped and
   assert.deepEqual(images, [sprite, sprite, sprite]);
 });
 
+test("tower objectives follow the current squad before the twins arrive", () => {
+  const def = v100BattleDefinitionFor("stage-mugarian-tech-tower");
+  const turned = { side: "zombie", kind: "turned", hp: 33.4 };
+  const field = { baseHp: 1080, barricadeHp: 0, eventIndex: 2, bossDefeated: false,
+    fighters: [turned, { side: "human", hp: 5 }, { side: "zombie", hp: 0 }], enemySpawn: { pending: [] } };
+  assert.equal(objectiveForBattle(def, field), "第2波の敵を倒す（残り1体）");
+  assert.equal(objectiveForBattle(def, { ...field, fighters: [] }), "次の波に備える");
+  assert.equal(objectiveForBattle(def, { ...field, eventIndex: 3, fighters: [] }), "フタゴの出現に備える");
+  const incoming = { ...field, eventIndex: 3, enemySpawn: { pending: [{}] } };
+  assert.equal(objectiveForBattle(def, incoming), "第3波の敵を迎撃");
+  assert.equal(objectiveForBattle(def, { ...field, eventIndex: 3, fighters: [turned, { ...turned, kind: "red-panther-commander" }] }),
+    "第3波の敵を倒す（残り2体）");
+  assert.equal(objectiveForBattle(def, { ...field, eventIndex: 4, fighters: [{ ...turned, kind: "futago" }] }),
+    "連携解除・フタゴを撃破");
+});
+
+test("tower clearance requires the panel and any survivors after the twins", () => {
+  const def = v100BattleDefinitionFor("stage-mugarian-tech-tower");
+  const field = { baseHp: 1080, barricadeHp: 0, eventIndex: 4, bossDefeated: true,
+    fighters: [{ side: "zombie", kind: "turned", hp: 10 }], enemySpawn: { pending: [] } };
+  assert.equal(objectiveForBattle(def, { ...field, barricadeHp: 40 }), "中央制御盤を止める");
+  assert.equal(objectiveForBattle(def, field), "敵を倒す（残り1体）");
+  assert.equal(battleOutcomeFor(def, { ...field, wavesResolved: false }), null);
+  const clear = { ...field, fighters: [], wavesResolved: true };
+  assert.equal(objectiveForBattle(def, { ...clear, enemySpawn: { pending: [{}] } }), "敵を迎撃");
+  assert.equal(objectiveForBattle(def, { ...clear, bossDefeatPending: true }), "フタゴを撃破");
+  assert.equal(objectiveForBattle(def, clear), "昇降路を確保");
+  assert.equal(battleOutcomeFor(def, clear), "won");
+});
+
 test("cutting the twin control staggers committed attacks and clearing requires both bodies", () => {
   const def = v100BattleDefinitionFor("stage-mugarian-tech-tower");
   assert.equal(def.startsEnemyBaseVulnerable, true);
