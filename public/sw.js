@@ -29,6 +29,7 @@ const STATIC_SHELL_PATHS = Object.freeze([
   "release.json",
 ]);
 const SHELL_WARM_TIMEOUT_MS = 45_000;
+const NAVIGATION_FALLBACK_MS = 2_500;
 
 /** Synthetic, content-addressed key space for game assets. */
 const ASSET_KEY_PREFIX = "__pwa-asset__";
@@ -271,31 +272,53 @@ async function respondForNavigation(request) {
       ? "v100/index.html" : "index.html",
     scopeUrl,
   ).toString();
+  if (!generation) return fetch(request);
+
   const retainedPage = async () => {
-    if (!generation) return null;
-    const cache = await caches.open(shellCacheName(generation));
-    return cache.match(indexUrl);
-  };
-  try {
-    const response = await fetch(request);
-    // A failed or non-HTML navigation is not a playable document even when
-    // fetch resolves (for example an origin returning HTTP 503 or soft-404).
-    if (!response.ok || !isHtmlResponse(response)) {
-      const cached = await retainedPage();
-      if (cached) return cached;
+    try {
+      const cache = await caches.open(shellCacheName(generation));
+      const page = await cache.match(indexUrl);
+      return page?.ok && isHtmlResponse(page) ? page : null;
+    } catch {
+      return null;
     }
-    const html = response.ok && generation && isHtmlResponse(response)
-      ? await response.clone().text() : "";
+  };
+  const controller = new AbortController();
+  const network = async () => {
+    const response = await fetch(request, { signal: controller.signal });
+    if (!response.ok || !isHtmlResponse(response)) return (await retainedPage()) ?? response;
+
+    // Headers alone do not make a playable page. Include the body read in
+    // the deadline and never write a late reply after the fallback won.
+    const html = await response.clone().text();
     const servedRelease = html.match(/<meta name="github-pages-release" content="([^"]+)"/i)?.[1];
     if (html && (!servedRelease || servedRelease === state.active.releaseSha)) {
       const cache = await caches.open(shellCacheName(generation));
-      await cache.put(indexUrl, response.clone());
+      if (!controller.signal.aborted) await cache.put(indexUrl, response.clone());
     }
     return response;
+  };
+
+  // A stalled connection may never reject. Only abandon it when this
+  // installation actually has a usable page for the requested route.
+  let timer, finished = false;
+  const fallback = new Promise((resolve) => {
+    timer = setTimeout(async () => {
+      const page = await retainedPage();
+      if (finished || !page) return;
+      resolve(page);
+      controller.abort();
+    }, NAVIGATION_FALLBACK_MS);
+  });
+  try {
+    return await Promise.race([network(), fallback]);
   } catch (error) {
     const cached = await retainedPage();
     if (cached) return cached;
     throw error;
+  } finally {
+    finished = true;
+    clearTimeout(timer);
   }
 }
 
