@@ -86,3 +86,22 @@ test("fast updates win without replacing the installed generation, and failures 
     assert.equal(nav.hasTimer(), false);
   }
 });
+
+test("a slow cache lookup must not abort a live document that already won", async () => {
+  const cache = Promise.withResolvers();
+  const fresh = Promise.withResolvers();
+  const nav = navigation({ stored: { clone: () => cache.promise }, fetch: () => fresh.promise });
+  await tick();
+  nav.expire();
+  await tick();
+  assert.deepEqual(nav.reads, [["zombieee-shell-1.0.10-installed", scope + "index.html"]]);
+  const updated = '<meta name="github-pages-release" content="newer">';
+  fresh.resolve(html(updated));
+  const page = await nav.result;
+  cache.resolve(html("retained"));
+  await tick();
+  assert.equal(nav.aborted(), false);
+  assert.equal(await page.text(), updated);
+  assert.deepEqual(nav.writes, []);
+  assert.equal(nav.hasTimer(), false);
+});
