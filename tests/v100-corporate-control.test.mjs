@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
   drawV100CorporateControl, hasV100LureControl, v100ObjectiveDamageLabel, v100CorporateControlCondition,
@@ -226,6 +227,12 @@ test("the president's defeat secures actual medical supplies without attacking a
   assert.equal(battleOutcomeFor(def, { ...live, bossDefeated: true, wavesResolved: false }), null);
   assert.equal(battleOutcomeFor(def, { ...live, bossDefeated: true, baseHp: 0 }), "lost");
   assert.equal(battleOutcomeFor(def, { ...live, bossDefeated: true }), "won");
+});
+
+test("Stage 25 defeat banner reports the boss kill without announcing victory before the objective resolves", () => {
+  const game = readFileSync(new URL("../app/AshfallGame.tsx", import.meta.url), "utf8");
+  const banner = game.match(/:\s*g\.definition\.missionConfig\.medicalDefense\s*\?\s*"([^"]+)"/u);
+  assert.equal(banner?.[1], "変異ムガリアン社長撃破");
 });
 
 test("Stage 25 keeps defending the supplies after the president falls until the last turned ally is gone", () => {
