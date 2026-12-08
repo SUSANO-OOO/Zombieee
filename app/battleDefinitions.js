@@ -180,6 +180,24 @@ function twinControlObjective(definition, state) {
   return state.bossDefeatPending ? "フタゴを撃破" : "昇降路を確保";
 }
 
+function supplyValveObjective(definition, state) {
+  if (!(state.stageMission?.powerActivated >= 1)) {
+    return stationMissionObjective(state.stageMission, definition.missionConfig) || definition.objective;
+  }
+  if (state.barricadeVulnerable) return "感染核を破壊";
+  // Restoring the valve does not skip the three groups guarding the lab.
+  const next = definition.timeline[state.eventIndex];
+  if (!next) {
+    return state.fighters?.some(enemy => enemy.kind === definition.bossEnemyKind && unresolvedEnemy(enemy))
+      ? "待機室を守り、MOTHERを倒す" : "MOTHERの出現に備える";
+  }
+  const wave = definition.timeline[state.eventIndex - 1]?.wave;
+  if (state.enemySpawn?.pending?.length && wave) return `第${wave}波の敵を迎撃`;
+  const remaining = state.fighters?.filter(unresolvedEnemy).length;
+  if (remaining && wave) return `第${wave}波の敵を倒す（残り${remaining}体）`;
+  return next.units.includes(definition.bossEnemyKind) ? "MOTHERの出現に備える" : `第${next.wave}波に備える`;
+}
+
 export function objectiveForBattle(definition, state) {
   if (definition.missionConfig?.armoryKey) {
     const status = v100ArmoryKeyStatus(definition, state);
@@ -254,10 +272,7 @@ export function objectiveForBattle(definition, state) {
       return state.bossDefeated ? "民間車両は退避済み。残る敵を倒す" : "民間車両は退避済み。オオグチを倒す";
     }
     if (hasSupplyValve(definition.missionType, definition.missionConfig)) {
-      if (!(state.stageMission?.powerActivated >= 1)) {
-        return stationMissionObjective(state.stageMission, definition.missionConfig) || definition.objective;
-      }
-      if (!state.barricadeVulnerable) return "待機室を守り、MOTHERを倒す";
+      return supplyValveObjective(definition, state);
     }
     if (definition.missionConfig?.v100StageNumber === 5) {
       if (state.barricadeHp <= 0) return "残る敵を倒して退路を守る";
