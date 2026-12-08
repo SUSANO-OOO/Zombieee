@@ -19,6 +19,27 @@ import {
 const job = (path, run, category = "unit") => ({ path, category, run });
 const decodeError = () => Object.assign(new Error("Image could not be decoded"), { name: "ImageDecodeError" });
 
+test("manual retry renews only the pending image request without repeating completed jobs", async () => {
+  const page = "https://example.test/Zombieee/";
+  const path = "/Zombieee/art/stalled.png";
+  const requests = [];
+  const jobs = [path, "/Zombieee/art/ready.png"].map((src) => job(src, async (_signal, renew) => {
+    requests.push(renew ? battleImageRetryUrl(src, page, "manual-2") : src);
+  }));
+  await runAssetLoadSession({ jobs, generation: 1, reason: "selection-change" });
+  assert.deepEqual(requests, [path, "/Zombieee/art/ready.png"]);
+  const result = await runAssetLoadSession({
+    jobs: selectRetryAssetJobs(jobs, new Set([path])),
+    generation: 2,
+    reason: "same-screen-retry",
+  });
+  assert.equal(result.status, "ready");
+  assert.deepEqual(result.decodeRetryPaths, []);
+  assert.equal(requests.length, 3);
+  assert.equal(requests[2], battleImageRetryUrl(path, page, "manual-2"));
+  assert.notEqual(requests[2], new URL(path, page).href);
+});
+
 test("only the asset session clears the readiness flag it owns", async () => {
   // selectStage used to clear assetsReady directly. The session effect keys on
   // activeOperationId and activeBattlefieldStageId, not on selectedStageId, so

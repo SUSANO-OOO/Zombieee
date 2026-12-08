@@ -142,7 +142,9 @@ export async function runAssetLoadSession({
       () => worker(),
     ));
   };
-  const workersDone = runBatch(queue).then(async () => {
+  // A new Image with the original URL can still share a stalled browser
+  // request after abort. Renew only the jobs selected for manual retry.
+  const workersDone = runBatch(queue, reason === "same-screen-retry").then(async () => {
     if (!retryDecodeOnce || deadlineReached || signal?.aborted) return;
     const retryJobs = queue.filter((job) => failures.get(job.path)?.reason === "decode");
     if (retryJobs.length === 0) return;
