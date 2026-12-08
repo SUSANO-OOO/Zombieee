@@ -66,6 +66,25 @@ test("an active ally can restore an uncontested supply valve; boss, core and veh
   assert.equal(outcome(), "won");
 });
 
+test("restoring the supply valve shows the actual approach wave until MOTHER arrives", () => {
+  const turned = { side: "zombie", kind: "turned", hp: 1 };
+  const field = { eventIndex: 2, stageMission: { ...createRuntime(), powerActivated: 1 },
+    fighters: [turned, { side: "human", hp: 40 }, { side: "zombie", hp: 0 }] };
+  const objective = patch => objectiveForBattle(definition, { ...field, ...patch });
+  assert.equal(objective({ eventIndex: 0, fighters: [] }), "第1波に備える");
+  assert.equal(objective({ enemySpawn: { pending: [{}] } }), "第2波の敵を迎撃");
+  assert.equal(objective({}), "第2波の敵を倒す（残り1体）");
+  assert.equal(objective({ fighters: [] }), "第3波に備える");
+  assert.equal(objective({ eventIndex: 3, fighters: [turned, { ...turned, kind: "crusher" }] }),
+    "第3波の敵を倒す（残り2体）");
+  assert.equal(objective({ eventIndex: 3, fighters: [] }), "MOTHERの出現に備える");
+  assert.equal(objective({ eventIndex: 4, fighters: [], enemySpawn: { pending: [{}] } }), "MOTHERの出現に備える");
+  assert.equal(objective({ eventIndex: 4, fighters: [{ ...turned, kind: "mother" }, turned] }),
+    "待機室を守り、MOTHERを倒す");
+  assert.equal(objective({ eventIndex: 4, barricadeVulnerable: true }), "感染核を破壊");
+  assert.equal(objective({ stageMission: createRuntime(), barricadeVulnerable: true }), "供給弁まで味方を送る");
+});
+
 test("the defeat readout reports only the supply progress measured in the current fight", () => {
   const raw = { stageId, wave: 3, kills: 7, unitStats: { damageByUnit: {}, damageTakenByUnit: {}, healingByUnit: {} } };
   const readout = missionRuntime => v100DeviceResultText({ stageId, won: false, battleReport: v100BattleReportFor({ ...raw, missionRuntime }) });
