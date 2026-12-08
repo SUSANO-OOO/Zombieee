@@ -115,6 +115,7 @@ import {
   crawlerDeploymentRenderPlan,
   createCrawlerDoorRuntime,
 } from "./crawlerDeployment.js";
+import { observeForegroundLayout, subscribeLandscape } from "./landscapePolicy.js";
 import { analyzeDeploymentCompositePixels } from "./deploymentCompositePixelAudit.js";
 import {
   clearViewportSafeAreaInlineOverride,
@@ -9991,6 +9992,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
   const [audioUnlockVisible, setAudioUnlockVisible] = useState(true);
   const [audioAvailability, setAudioAvailability] = useState<AudioAvailability>(audioAvailabilityRef.current);
   const [assetsReady, setAssetsReady] = useState(false);
+  const [paintedGeneration, setPaintedGeneration] = useState<number | null>(null);
   const [assetError, setAssetError] = useState(false);
   const assetLoadGenerationRef = useRef(0);
   const [assetRetryNonce, setAssetRetryNonce] = useState(0);
@@ -10799,12 +10801,12 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     document.addEventListener("visibilitychange", onVisibilityChange, { passive: true });
     window.addEventListener("pagehide", onPageHide, { passive: true });
     window.addEventListener("pageshow", onPageShow, { passive: true });
-    rotation.addEventListener("change", onVisibilityChange);
+    const stopLandscape = subscribeLandscape(onVisibilityChange);
     return () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
-      rotation.removeEventListener("change", onVisibilityChange);
+      stopLandscape();
     };
   }, []);
 
@@ -15416,11 +15418,17 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
 
   useEffect(() => {
     const syncVisualViewport = () => {
+      if (document.visibilityState === "hidden") return;
       const viewport = window.visualViewport;
       const width = viewport?.width ?? window.innerWidth;
       const height = viewport?.height ?? window.innerHeight;
       const offsetLeft = viewport?.offsetLeft ?? 0;
       const offsetTop = viewport?.offsetTop ?? 0;
+      // Do not collapse the entire battle surface when WebKit reports a
+      // transient empty or off-screen visual viewport during restoration.
+      if (![width, height, offsetLeft, offsetTop].every(Number.isFinite)
+        || width <= 0 || height <= 0 || offsetLeft + width <= 0 || offsetTop + height <= 0
+        || offsetLeft >= window.innerWidth || offsetTop >= window.innerHeight) return;
       const root = document.documentElement;
       root.style.setProperty("--app-viewport-width", `${width}px`);
       root.style.setProperty("--app-viewport-height", `${height}px`);
@@ -15452,15 +15460,13 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     syncVisualViewport();
     window.addEventListener("resize", syncVisualViewport);
     window.addEventListener("orientationchange", syncVisualViewport);
-    window.addEventListener("pageshow", syncVisualViewport);
-    document.addEventListener("visibilitychange", syncVisualViewport, { passive: true });
+    const stopForeground = observeForegroundLayout(syncVisualViewport);
     window.visualViewport?.addEventListener("resize", syncVisualViewport);
     window.visualViewport?.addEventListener("scroll", syncVisualViewport);
     return () => {
       window.removeEventListener("resize", syncVisualViewport);
       window.removeEventListener("orientationchange", syncVisualViewport);
-      window.removeEventListener("pageshow", syncVisualViewport);
-      document.removeEventListener("visibilitychange", syncVisualViewport);
+      stopForeground();
       window.visualViewport?.removeEventListener("resize", syncVisualViewport);
       window.visualViewport?.removeEventListener("scroll", syncVisualViewport);
       clearViewportSafeAreaInlineOverride(document.documentElement);
@@ -19934,6 +19940,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     // false.  When the failed-only retry completes this effect is recreated
     // against the same game state and the production renderer starts normally.
     if (screen !== "battle" || !assetsReady || assetError) return undefined;
+    let awaitingFirstPaint = externalSessionActive;
     let frame: number | null = null;
     let frameSchedule = createRuntimeFrameSchedule();
     let active = true;
@@ -25675,6 +25682,12 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
         Boolean(qaMode || qaScenario),
         { obstacles: abilityNameObstaclesRef.current, transform: canvasTransformRef.current },
       );
+      // Image decoding may finish before WebKit schedules the first battle
+      // frame. Keep the departure panel until this generation actually draws.
+      if (awaitingFirstPaint && !ctx.isContextLost?.() && assetReadiness.generation === assetLoadGenerationRef.current) {
+        awaitingFirstPaint = false;
+        setPaintedGeneration(assetReadiness.generation);
+      }
       performanceCounters.renderFrames += 1;
       const drawFinishedAt=cpuEntryAt===null?null:performance.now();
       if (now - lastHudRef.current > 100) {
@@ -25808,7 +25821,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     document.addEventListener("visibilitychange", onVisibilityChange, { passive: true });
     window.addEventListener("pagehide", onPageHide, { passive: true });
     window.addEventListener("pageshow", onPageShow, { passive: true });
-    rotation.addEventListener("change", onVisibilityChange);
+    const stopLandscape = subscribeLandscape(onVisibilityChange);
     requestFrame();
     return () => {
       active = false;
@@ -25818,9 +25831,9 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
-      rotation.removeEventListener("change", onVisibilityChange);
+      stopLandscape();
     };
-  }, [announceBossEntrance, assetError, assetsReady, chooseAction, dispatchBattleStoryEvents, externalBattleMode, graphicsProfileView.renderHz, playBattleSemanticCue, playCue, playEnemyContactCue, playEndJingle, playManualAbilityTimelineCue, playProductionCue, qaMode, qaScenario, queueManualAbilityTimelineCue, resumeBattleAudioLoops, screen, stopMusic, stopSfx, syncMusicMode]);
+  }, [announceBossEntrance, assetError, assetReadiness.generation, assetsReady, chooseAction, dispatchBattleStoryEvents, externalBattleMode, externalSessionActive, graphicsProfileView.renderHz, playBattleSemanticCue, playCue, playEnemyContactCue, playEndJingle, playManualAbilityTimelineCue, playProductionCue, qaMode, qaScenario, queueManualAbilityTimelineCue, resumeBattleAudioLoops, screen, stopMusic, stopSfx, syncMusicMode]);
 
   const healthPct = Math.max(0, hud.baseHp / hud.baseMaxHp * 100);
   const barricadePct = Math.max(0, hud.barricadeHp / hud.barricadeMaxHp * 100);
@@ -25947,6 +25960,8 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
   const audioUnlockLabel = audioUnlockUi === "pending" ? "音声を準備中…" : audioUnlockUi === "success" ? "音声が有効になりました" : audioUnlockUi === "partial" ? "一部音声を再試行できます" : audioUnlockUi === "failed" ? "音声を再試行" : "音声を有効にする";
   const audioUnlockShortLabel = audioUnlockUi === "pending" ? "準備中" : audioUnlockUi === "success" ? "音声OK" : audioUnlockUi === "partial" ? "一部再試行" : audioUnlockUi === "failed" ? "音声再試行" : "音声開始";
   const compactAudioUnlockLabel = audioUnlockUi === "pending" ? "準備中" : audioUnlockUi === "success" ? "音声OK" : audioUnlockUi === "partial" || audioUnlockUi === "failed" ? "再試行" : "音声";
+  const battleVisible = screen === "battle" && assetsReady && !assetError
+    && (!externalSessionActive || paintedGeneration === assetReadiness.generation);
   const compactBattleAudioUnlock = externalSessionActive && screen === "battle" && !isSurvivalBattle && audioUnlockVisible;
   const audioCategorySummary = ([
     ["BGM", audioAvailability.bgm],
@@ -26004,9 +26019,9 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
         style={battleHudFrameStyle}
         aria-label="西新世紀末物語 ゲーム"
       >
-        <canvas ref={canvasRef} width={W} height={H} className={`battlefield ${selectedAction ? "targeting" : ""} ${screen === "battle" && assetsReady && !assetError ? "active" : "inactive"}`} aria-label="連続座標の戦場" aria-hidden={screen !== "battle" || !assetsReady || assetError} onPointerMove={handleBattlefieldPointerMove} onPointerDown={handleBattlefieldPointerDown} onPointerUp={handleBattlefieldPointerUp} onPointerCancel={handleBattlefieldPointerCancel} onLostPointerCapture={handleBattlefieldLostPointerCapture} />
+        <canvas ref={canvasRef} width={W} height={H} className={`battlefield ${selectedAction ? "targeting" : ""} ${battleVisible ? "active" : "inactive"}`} aria-label="連続座標の戦場" aria-hidden={!battleVisible} onPointerMove={handleBattlefieldPointerMove} onPointerDown={handleBattlefieldPointerDown} onPointerUp={handleBattlefieldPointerUp} onPointerCancel={handleBattlefieldPointerCancel} onLostPointerCapture={handleBattlefieldLostPointerCapture} />
         {externalSessionActive && screen === "battle" && selectedAction === "airstrike" && !paused && !end && <div className="v100-targeting-guide" role="status">{lureControlHud && !lureControlHud.stopped ? "装置か敵をタップして航空支援" : "戦場をタップして航空支援"}<span>航空支援をもう一度押すと取り消し</span></div>}
-        {externalSession && (!assetsReady || assetError) && <V100BattleDeparture
+        {externalSession && !battleVisible && <V100BattleDeparture
           session={externalSession} progress={assetReadiness} assetError={assetError}
           background={backgroundCacheRef.current[activeBattlefieldVisualId]}
           images={spriteRefs.current} onRetry={retryAssets} />}

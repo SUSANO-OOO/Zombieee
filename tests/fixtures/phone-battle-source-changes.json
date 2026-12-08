@@ -1231,6 +1231,58 @@
     [
       "  const barricadeCondition = v100CorporateControlLabel(gameRef.current.definition) ? v100CorporateControlCondition(hud) : barricadeState(hud.barricadeHp) === \"BREACHED\" ? \"破壊\" : barricadeState(hud.barricadeHp) === \"BREACH IMMINENT\" ? \"大破\" : barricadeState(hud.barricadeHp) === \"BUCKLING\" ? \"損傷\" : \"健全\";",
       "  const barricadeCondition = v100CorporateControlCondition(hud);"
+    ],
+    [
+      "",
+      "import { observeForegroundLayout, subscribeLandscape } from \"./landscapePolicy.js\";\n"
+    ],
+    [
+      "",
+      "  const [paintedGeneration, setPaintedGeneration] = useState<number | null>(null);\n"
+    ],
+    [
+      "    rotation.addEventListener(\"change\", onVisibilityChange);\n    return () => {\n      document.removeEventListener(\"visibilitychange\", onVisibilityChange);\n      window.removeEventListener(\"pagehide\", onPageHide);\n      window.removeEventListener(\"pageshow\", onPageShow);\n      rotation.removeEventListener(\"change\", onVisibilityChange);\n",
+      "    const stopLandscape = subscribeLandscape(onVisibilityChange);\n    return () => {\n      document.removeEventListener(\"visibilitychange\", onVisibilityChange);\n      window.removeEventListener(\"pagehide\", onPageHide);\n      window.removeEventListener(\"pageshow\", onPageShow);\n      stopLandscape();\n"
+    ],
+    [
+      "",
+      "      if (document.visibilityState === \"hidden\") return;\n"
+    ],
+    [
+      "",
+      "      // Do not collapse the entire battle surface when WebKit reports a\n      // transient empty or off-screen visual viewport during restoration.\n      if (![width, height, offsetLeft, offsetTop].every(Number.isFinite)\n        || width <= 0 || height <= 0 || offsetLeft + width <= 0 || offsetTop + height <= 0\n        || offsetLeft >= window.innerWidth || offsetTop >= window.innerHeight) return;\n"
+    ],
+    [
+      "    window.addEventListener(\"pageshow\", syncVisualViewport);\n    document.addEventListener(\"visibilitychange\", syncVisualViewport, { passive: true });\n",
+      "    const stopForeground = observeForegroundLayout(syncVisualViewport);\n"
+    ],
+    [
+      "      window.removeEventListener(\"pageshow\", syncVisualViewport);\n      document.removeEventListener(\"visibilitychange\", syncVisualViewport);\n",
+      "      stopForeground();\n"
+    ],
+    [
+      "",
+      "    let awaitingFirstPaint = externalSessionActive;\n"
+    ],
+    [
+      "",
+      "      // Image decoding may finish before WebKit schedules the first battle\n      // frame. Keep the departure panel until this generation actually draws.\n      if (awaitingFirstPaint && !ctx.isContextLost?.() && assetReadiness.generation === assetLoadGenerationRef.current) {\n        awaitingFirstPaint = false;\n        setPaintedGeneration(assetReadiness.generation);\n      }\n"
+    ],
+    [
+      "    rotation.addEventListener(\"change\", onVisibilityChange);\n    requestFrame();\n",
+      "    const stopLandscape = subscribeLandscape(onVisibilityChange);\n    requestFrame();\n"
+    ],
+    [
+      "      rotation.removeEventListener(\"change\", onVisibilityChange);\n    };\n  }, [announceBossEntrance, assetError, assetsReady, chooseAction, dispatchBattleStoryEvents, externalBattleMode, graphicsProfileView.renderHz, playBattleSemanticCue, playCue, playEnemyContactCue, playEndJingle, playManualAbilityTimelineCue, playProductionCue, qaMode, qaScenario, queueManualAbilityTimelineCue, resumeBattleAudioLoops, screen, stopMusic, stopSfx, syncMusicMode]);\n",
+      "      stopLandscape();\n    };\n  }, [announceBossEntrance, assetError, assetReadiness.generation, assetsReady, chooseAction, dispatchBattleStoryEvents, externalBattleMode, externalSessionActive, graphicsProfileView.renderHz, playBattleSemanticCue, playCue, playEnemyContactCue, playEndJingle, playManualAbilityTimelineCue, playProductionCue, qaMode, qaScenario, queueManualAbilityTimelineCue, resumeBattleAudioLoops, screen, stopMusic, stopSfx, syncMusicMode]);\n"
+    ],
+    [
+      "",
+      "  const battleVisible = screen === \"battle\" && assetsReady && !assetError\n    && (!externalSessionActive || paintedGeneration === assetReadiness.generation);\n"
+    ],
+    [
+      "        <canvas ref={canvasRef} width={W} height={H} className={`battlefield ${selectedAction ? \"targeting\" : \"\"} ${screen === \"battle\" && assetsReady && !assetError ? \"active\" : \"inactive\"}`} aria-label=\"連続座標の戦場\" aria-hidden={screen !== \"battle\" || !assetsReady || assetError} onPointerMove={handleBattlefieldPointerMove} onPointerDown={handleBattlefieldPointerDown} onPointerUp={handleBattlefieldPointerUp} onPointerCancel={handleBattlefieldPointerCancel} onLostPointerCapture={handleBattlefieldLostPointerCapture} />\n        {externalSessionActive && screen === \"battle\" && selectedAction === \"airstrike\" && !paused && !end && <div className=\"v100-targeting-guide\" role=\"status\">{lureControlHud && !lureControlHud.stopped ? \"装置か敵をタップして航空支援\" : \"戦場をタップして航空支援\"}<span>航空支援をもう一度押すと取り消し</span></div>}\n        {externalSession && (!assetsReady || assetError) && <V100BattleDeparture\n",
+      "        <canvas ref={canvasRef} width={W} height={H} className={`battlefield ${selectedAction ? \"targeting\" : \"\"} ${battleVisible ? \"active\" : \"inactive\"}`} aria-label=\"連続座標の戦場\" aria-hidden={!battleVisible} onPointerMove={handleBattlefieldPointerMove} onPointerDown={handleBattlefieldPointerDown} onPointerUp={handleBattlefieldPointerUp} onPointerCancel={handleBattlefieldPointerCancel} onLostPointerCapture={handleBattlefieldLostPointerCapture} />\n        {externalSessionActive && screen === \"battle\" && selectedAction === \"airstrike\" && !paused && !end && <div className=\"v100-targeting-guide\" role=\"status\">{lureControlHud && !lureControlHud.stopped ? \"装置か敵をタップして航空支援\" : \"戦場をタップして航空支援\"}<span>航空支援をもう一度押すと取り消し</span></div>}\n        {externalSession && !battleVisible && <V100BattleDeparture\n"
     ]
   ],
   "app/manualAbilities.js": [
