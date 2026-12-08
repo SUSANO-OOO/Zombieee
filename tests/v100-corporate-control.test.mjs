@@ -13,6 +13,7 @@ import {objectiveForBattle,battleOutcomeFor} from "../app/battleDefinitions.js";
 import {v100BattleDefinitionFor} from "../app/v100BattleAdapter.js";
 import { V100_BRIDGE_ART } from "../app/v100BridgeEscort.js";
 import { createStationMissionRuntime } from "../app/stationStageMechanics.js";
+import { stationSpatialSnapshot } from "../app/stationSpatialMechanics.js";
 import { v100TwinCanStartStrike } from "../app/bossFoundation.js";
 test("corporate objectives explain actual protection and destruction while legacy objectives remain intact",()=>{
   for(const [stageId,label] of Object.entries(V100_CORPORATE_CONTROLS)){
@@ -225,6 +226,28 @@ test("the president's defeat secures actual medical supplies without attacking a
   assert.equal(battleOutcomeFor(def, { ...live, bossDefeated: true, wavesResolved: false }), null);
   assert.equal(battleOutcomeFor(def, { ...live, bossDefeated: true, baseHp: 0 }), "lost");
   assert.equal(battleOutcomeFor(def, { ...live, bossDefeated: true }), "won");
+});
+
+test("Stage 25 keeps defending the supplies after the president falls until the last turned ally is gone", () => {
+  const def = v100BattleDefinitionFor("stage-mugarian-executive-lab");
+  const fallen = { kind: def.bossEnemyKind, side: "zombie", hp: 0 };
+  const ally = { kind: "guardian", side: "human", hp: 96 };
+  const turned = { kind: "turned", side: "zombie", hp: 95 };
+  const state = { eventIndex: def.timeline.length, bossDefeated: true, baseHp: 680, fighters: [fallen, ally, turned] };
+  const snapshot = stationSpatialSnapshot({ ...state, timelineLength: def.timeline.length });
+  assert.equal(snapshot.wavesResolved, false);
+  assert.equal(battleOutcomeFor(def, { ...state, wavesResolved: snapshot.wavesResolved }), null);
+  assert.equal(objectiveForBattle(def, state), "医療物資を守れ！　残り1体");
+  assert.equal(objectiveForBattle(def, { ...state, bossDefeated: false, bossDefeatPending: true,
+    fighters: [...state.fighters, { ...turned, hp: 1 }] }), "医療物資を守れ！　残り2体");
+  assert.equal(objectiveForBattle(def, { ...state, enemySpawn: { pending: [{}] } }), "増援から医療物資を守れ");
+  assert.equal(objectiveForBattle(def, { ...state, eventIndex: 2 }), "増援から医療物資を守れ");
+  const clear = { ...state, fighters: [fallen, ally, { ...turned, hp: 0 }] };
+  assert.equal(objectiveForBattle(def, clear), "医療物資を守れ");
+  assert.equal(battleOutcomeFor(def, { ...clear, wavesResolved: true }), "won");
+  assert.equal(objectiveForBattle(def, { ...clear, over: true, won: true }), "医療物資を確保");
+  assert.equal(objectiveForBattle(def, { ...clear, over: true, won: false, baseHp: 1 }), "医療物資を守れなかった");
+  assert.equal(objectiveForBattle(def, { ...state, baseHp: 0 }), "医療物資を守れなかった");
 });
 
 test("corporate condition text follows the authored70/35percent art states at any target capacity",()=>{

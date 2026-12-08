@@ -25208,7 +25208,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 : isFloodgateBoss
                 ? "ガイレン撃破 // 防潮門を閉める"
                 : g.definition.missionConfig.medicalDefense
-                ? "変異ムガリアン社長撃破 — 医療物資を確保"
+                ? "変異ムガリアン社長撃破"
                 : g.definition.missionConfig.twinControl
                 ? g.barricadeHp > 0 ? "フタゴ撃破 — 中央制御盤を停止" : "フタゴ撃破 — 昇降路を確保"
                 : v100CorporateControlLabel(g.definition)
