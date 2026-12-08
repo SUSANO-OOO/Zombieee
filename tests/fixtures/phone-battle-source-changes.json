@@ -566,7 +566,7 @@
     ],
     [
       "                : v100CorporateControlLabel(g.definition)\n                ? `${defeatedBossName}撃破・防護解除`",
-      "                : isFloodgateBoss\n                ? \"ガイレン撃破 // 防潮門を閉める\"\n                : g.definition.missionConfig.medicalDefense\n                ? \"変異ムガリアン社長撃破 — 医療物資を確保\"\n                : g.definition.missionConfig.twinControl\n                ? g.barricadeHp > 0 ? \"フタゴ撃破 — 中央制御盤を停止\" : \"フタゴ撃破 — 昇降路を確保\"\n                : v100CorporateControlLabel(g.definition)\n                ? `${defeatedBossName}撃破・防護解除`"
+      "                : isFloodgateBoss\n                ? \"ガイレン撃破 // 防潮門を閉める\"\n                : g.definition.missionConfig.medicalDefense\n                ? \"変異ムガリアン社長撃破\"\n                : g.definition.missionConfig.twinControl\n                ? g.barricadeHp > 0 ? \"フタゴ撃破 — 中央制御盤を停止\" : \"フタゴ撃破 — 昇降路を確保\"\n                : v100CorporateControlLabel(g.definition)\n                ? `${defeatedBossName}撃破・防護解除`"
     ],
     [
       "              } else if (!isRailBoss && !isBayBoss) {\n                emitBattleBark(g, \"base-exposed\", \"crawler\", \"tactical\");",

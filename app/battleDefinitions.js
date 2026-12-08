@@ -205,7 +205,16 @@ export function objectiveForBattle(definition, state) {
   }
   if (definition.missionConfig?.twinControl) return twinControlObjective(definition, state);
   if (definition.missionConfig?.medicalDefense) {
-    return state.bossDefeated ? "医療物資を確保" : definition.objective;
+    if (state.baseHp <= 0 || (state.over && !state.won)) return "医療物資を守れなかった";
+    if (state.over && state.won) return "医療物資を確保";
+    if (!state.bossDefeated && !state.bossDefeatPending) return definition.objective;
+    // A fallen ally can turn during the last wave. Only the battle result
+    // confirms that the supplies survived, even when no enemies are visible.
+    if (state.eventIndex < definition.timeline.length || state.enemySpawn?.pending?.length) {
+      return "増援から医療物資を守れ";
+    }
+    const remaining = state.fighters?.filter(unresolvedEnemy).length;
+    return remaining ? `医療物資を守れ！　残り${remaining}体` : "医療物資を守れ";
   }
   if (hasV100LureControl(definition)) {
     return state.barricadeHp <= 0 ? "残る敵を倒して試験棟への道を開く" : V100_LURE_CONTROL_OBJECTIVE;
