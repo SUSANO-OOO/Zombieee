@@ -19,6 +19,46 @@ import {
 const job = (path, run, category = "unit") => ({ path, category, run });
 const decodeError = () => Object.assign(new Error("Image could not be decoded"), { name: "ImageDecodeError" });
 
+test("manual retry finishes while the browser still holds the first request open", async () => {
+  const page = "https://example.test/Zombieee/";
+  const path = "/Zombieee/art/stalled.png";
+  const requests = [];
+  const stalled = Promise.withResolvers();
+  const pending = Promise.withResolvers();
+  const jobs = [path, "/Zombieee/art/ready.png"].map((src) => job(src, async (_signal, renew) => {
+    const url = renew ? battleImageRetryUrl(src, page, "manual-2") : new URL(src, page).href;
+    requests.push(url);
+    if (url === new URL(path, page).href) await stalled.promise;
+  }));
+  const first = runAssetLoadSession({
+    jobs, generation: 1, reason: "selection-change",
+    onProgress: ({ completed, pendingPaths }) => {
+      if (completed === 1) pending.resolve(pendingPaths);
+    },
+  });
+  try {
+    const paths = await pending.promise;
+    assert.deepEqual(paths, [path]);
+    const retry = runAssetLoadSession({
+      jobs: selectRetryAssetJobs(jobs, paths),
+      generation: 2,
+      reason: "same-screen-retry",
+    });
+    // Check the request before awaiting the retry so a regression fails immediately.
+    assert.deepEqual(requests, [
+      new URL(path, page).href,
+      new URL("/Zombieee/art/ready.png", page).href,
+      battleImageRetryUrl(path, page, "manual-2"),
+    ]);
+    const result = await retry;
+    assert.equal(result.status, "ready");
+    assert.deepEqual(result.decodeRetryPaths, []);
+  } finally {
+    stalled.resolve();
+    await first;
+  }
+});
+
 test("only the asset session clears the readiness flag it owns", async () => {
   // selectStage used to clear assetsReady directly. The session effect keys on
   // activeOperationId and activeBattlefieldStageId, not on selectedStageId, so
