@@ -241,6 +241,16 @@ async function respondNetworkFirst(request, cacheName) {
   try {
     response = await fetch(request, { cache: "no-store" });
   } catch (networkError) {
+    // The last online check may describe an update whose shell never finished
+    // installing. Pair offline metadata with the same generation as navigation.
+    if (new URL(request.url).pathname === MANIFEST_PATH) {
+      const installed = await activeManifest().catch(() => null);
+      if (installed?.assets?.length) {
+        return new Response(JSON.stringify(installed), {
+          headers: { "content-type": "application/json", "cache-control": "no-store" },
+        });
+      }
+    }
     const cached = await caches.match(request, { cacheName }).catch(() => undefined);
     if (cached) return cached;
     throw networkError;
