@@ -82,6 +82,7 @@ test("restoring the supply valve shows the actual approach wave until MOTHER arr
   assert.equal(objective({ eventIndex: 4, fighters: [{ ...turned, kind: "mother" }, turned] }),
     "待機室を守り、MOTHERを倒す");
   assert.equal(objective({ eventIndex: 4, barricadeVulnerable: true }), "感染核を破壊");
+  assert.equal(objective({ eventIndex: 4, bossDefeatPending: true }), "MOTHER撃破");
   assert.equal(objective({ stageMission: createRuntime(), barricadeVulnerable: true }), "供給弁まで味方を送る");
 });
 

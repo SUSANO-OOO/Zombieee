@@ -16,6 +16,21 @@ const definition = v100BattleDefinitionFor(stageId);
 const { missionType, missionConfig: config } = definition;
 const initialRuntime = () => createStationMissionRuntime(missionType, config);
 
+test("evacuating the freight yard keeps the current wave objective until Ooguchi arrives", () => {
+  const stageMission = { ...initialRuntime(), completed: true, evacuationProgress: 1 };
+  const walker = { side: "zombie", kind: "walker", hp: 20 };
+  const objective = (patch) => objectiveForBattle(definition, { stageMission, eventIndex: 2, fighters: [], ...patch });
+
+  assert.equal(objective({ enemySpawn: { pending: [walker] } }), "第2波の敵を迎撃");
+  assert.equal(objective({ fighters: [walker, { ...walker, hp: 0 }] }), "第2波の敵を倒す（残り1体）");
+  assert.equal(objective({}), "第3波に備える");
+  assert.equal(objective({ eventIndex: 3 }), "オオグチの出現に備える");
+  assert.equal(objective({ eventIndex: 4, enemySpawn: { pending: ["ooguchi"] } }), "オオグチの出現に備える");
+  assert.equal(objective({ eventIndex: 4, fighters: [{ ...walker, kind: "ooguchi" }] }), "民間車両は退避済み。オオグチを倒す");
+  assert.equal(objective({ eventIndex: 4, bossDefeatPending: true }), "オオグチ撃破");
+  assert.equal(objective({ eventIndex: 4, bossDefeated: true, fighters: [walker] }), "民間車両は退避済み。残る敵を倒す");
+});
+
 test("the freight-yard script, fight, and offline art agree on the evacuation", () => {
   assert.equal(stageId, V100_STAGE_IDS[13]);
   assert.deepEqual(V100_STAGE_IDS.filter(id => v100BattleDefinitionFor(id).missionConfig.railEvacuation), [stageId]);

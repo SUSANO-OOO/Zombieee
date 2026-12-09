@@ -180,22 +180,26 @@ function twinControlObjective(definition, state) {
   return state.bossDefeatPending ? "フタゴを撃破" : "昇降路を確保";
 }
 
-function supplyValveObjective(definition, state) {
-  if (!(state.stageMission?.powerActivated >= 1)) {
-    return stationMissionObjective(state.stageMission, definition.missionConfig) || definition.objective;
-  }
-  if (state.barricadeVulnerable) return "感染核を破壊";
-  // Restoring the valve does not skip the three groups guarding the lab.
+function bossWaveObjective(definition, state, bossName, fightObjective) {
+  if (state.bossDefeatPending) return `${bossName}撃破`;
   const next = definition.timeline[state.eventIndex];
   if (!next) {
     return state.fighters?.some(enemy => enemy.kind === definition.bossEnemyKind && unresolvedEnemy(enemy))
-      ? "待機室を守り、MOTHERを倒す" : "MOTHERの出現に備える";
+      ? fightObjective : `${bossName}の出現に備える`;
   }
   const wave = definition.timeline[state.eventIndex - 1]?.wave;
   if (state.enemySpawn?.pending?.length && wave) return `第${wave}波の敵を迎撃`;
   const remaining = state.fighters?.filter(unresolvedEnemy).length;
   if (remaining && wave) return `第${wave}波の敵を倒す（残り${remaining}体）`;
-  return next.units.includes(definition.bossEnemyKind) ? "MOTHERの出現に備える" : `第${next.wave}波に備える`;
+  return next.units.includes(definition.bossEnemyKind) ? `${bossName}の出現に備える` : `第${next.wave}波に備える`;
+}
+
+function supplyValveObjective(definition, state) {
+  if (!(state.stageMission?.powerActivated >= 1)) {
+    return stationMissionObjective(state.stageMission, definition.missionConfig) || definition.objective;
+  }
+  if (state.barricadeVulnerable) return "感染核を破壊";
+  return bossWaveObjective(definition, state, "MOTHER", "待機室を守り、MOTHERを倒す");
 }
 
 export function objectiveForBattle(definition, state) {
@@ -278,7 +282,8 @@ export function objectiveForBattle(definition, state) {
     if (hasBayEvacuation(definition.missionType, definition.missionConfig)) return bayEvacuationObjective(state.stageMission, state.bossDefeated);
     if (hasRailEvacuation(definition.missionType, definition.missionConfig)) {
       if (!state.stageMission?.completed) return stationMissionObjective(state.stageMission, definition.missionConfig) || definition.objective;
-      return state.bossDefeated ? "民間車両は退避済み。残る敵を倒す" : "民間車両は退避済み。オオグチを倒す";
+      if (state.bossDefeated) return "民間車両は退避済み。残る敵を倒す";
+      return bossWaveObjective(definition, state, "オオグチ", "民間車両は退避済み。オオグチを倒す");
     }
     if (hasSupplyValve(definition.missionType, definition.missionConfig)) {
       return supplyValveObjective(definition, state);
