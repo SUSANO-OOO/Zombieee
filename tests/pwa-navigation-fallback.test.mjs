@@ -105,3 +105,44 @@ test("a slow cache lookup must not abort a live document that already won", asyn
   assert.deepEqual(nav.writes, []);
   assert.equal(nav.hasTimer(), false);
 });
+
+// The network can publish a new manifest before the corresponding HTML and
+// scripts have finished installing. Losing connectivity must not offer that
+// incomplete generation in place of a working offline game.
+async function metadataAfterInterruption({ installed = true, online = false, path = "asset-manifest.json" } = {}) {
+  const committed = { ...active, assets: [{ path: "/art/one.png", hash: "kept" }] };
+  const candidate = { ...committed, version: "1.0.11", releaseSha: "unfinished" };
+  let onFetch, result;
+  runInNewContext(source, {
+    self: { registration: { scope }, addEventListener(type, callback) { if (type === "fetch") onFetch = callback; } },
+    URL, Request, Response, AbortController,
+    caches: {
+      async match() { return Response.json(candidate); },
+      async open(name) {
+        assert.equal(name, "zombieee-meta-v1");
+        return {
+          match: () => Response.json({ active: installed ? committed : null }),
+          put: async () => {},
+        };
+      },
+    },
+    async fetch() {
+      if (online) return Response.json(candidate);
+      throw new TypeError("offline");
+    },
+  });
+  onFetch({ request: new Request(scope + path), respondWith(work) { result = work; } });
+  return (await result).json();
+}
+
+test("offline after an interrupted update uses the committed pack, not the last manifest fetched", async () => {
+  const saved = await metadataAfterInterruption();
+  assert.equal(saved.releaseSha, active.releaseSha);
+  assert.equal(saved.assets[0].hash, "kept");
+});
+
+test("live updates, first-install recovery and release metadata keep their original sources", async () => {
+  assert.equal((await metadataAfterInterruption({ online: true })).releaseSha, "unfinished");
+  assert.equal((await metadataAfterInterruption({ installed: false })).releaseSha, "unfinished");
+  assert.equal((await metadataAfterInterruption({ path: "release.json" })).releaseSha, "unfinished");
+});
