@@ -16214,6 +16214,9 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
       ctx?.setTransform(scale * dpr, 0, 0, scale * dpr, offsetX * dpr, offsetY * dpr);
     };
     configureCanvas();
+    // Restoring a 2D context resets its transform even when the viewport did not resize.
+    const surface = canvasRef.current;
+    surface?.addEventListener("contextrestored", configureCanvas);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(configureCanvas);
     if (canvasRef.current) observer?.observe(canvasRef.current);
     window.addEventListener("resize", configureCanvas);
@@ -16223,6 +16226,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     return () => {
       cleanupAllBattlefieldPointerGestures();
       observer?.disconnect();
+      surface?.removeEventListener("contextrestored", configureCanvas);
       window.removeEventListener("resize", configureCanvas);
       window.removeEventListener("orientationchange", configureCanvas);
       window.visualViewport?.removeEventListener("resize", configureCanvas);
@@ -19941,11 +19945,13 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     // against the same game state and the production renderer starts normally.
     if (screen !== "battle" || !assetsReady || assetError) return undefined;
     let awaitingFirstPaint = externalSessionActive;
+    let contextLost = false;
     let frame: number | null = null;
     let frameSchedule = createRuntimeFrameSchedule();
     let active = true;
     const requestFrame = () => {
       if (!active
+        || contextLost
         || frame !== null
         || pageHiddenRef.current
         || document.visibilityState === "hidden") return;
@@ -25818,6 +25824,23 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     };
     const onPageHide = () => suspendFrames();
     const onPageShow = () => resumeFrames();
+    const surface = canvasRef.current;
+    const onContextLost = () => {
+      contextLost = true;
+      suspendFrames();
+      if (externalSessionActive) {
+        awaitingFirstPaint = true;
+        setPaintedGeneration(null);
+      }
+    };
+    const onContextRestored = () => {
+      contextLost = false;
+      resumeFrames();
+    };
+    surface?.addEventListener("contextlost", onContextLost);
+    surface?.addEventListener("contextrestored", onContextRestored);
+    // The browser can lose the surface while the departure images are still loading.
+    if (surface?.getContext("2d", BATTLE_CANVAS_CONTEXT_OPTIONS)?.isContextLost?.()) onContextLost();
     document.addEventListener("visibilitychange", onVisibilityChange, { passive: true });
     window.addEventListener("pagehide", onPageHide, { passive: true });
     window.addEventListener("pageshow", onPageShow, { passive: true });
@@ -25825,6 +25848,8 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     requestFrame();
     return () => {
       active = false;
+      surface?.removeEventListener("contextlost", onContextLost);
+      surface?.removeEventListener("contextrestored", onContextRestored);
       suspendFrames();
       v100ImageSampler.clear();
       v100ShotLayer.clear();

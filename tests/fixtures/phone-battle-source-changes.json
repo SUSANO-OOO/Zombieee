@@ -1283,6 +1283,30 @@
     [
       "        <canvas ref={canvasRef} width={W} height={H} className={`battlefield ${selectedAction ? \"targeting\" : \"\"} ${screen === \"battle\" && assetsReady && !assetError ? \"active\" : \"inactive\"}`} aria-label=\"連続座標の戦場\" aria-hidden={screen !== \"battle\" || !assetsReady || assetError} onPointerMove={handleBattlefieldPointerMove} onPointerDown={handleBattlefieldPointerDown} onPointerUp={handleBattlefieldPointerUp} onPointerCancel={handleBattlefieldPointerCancel} onLostPointerCapture={handleBattlefieldLostPointerCapture} />\n        {externalSessionActive && screen === \"battle\" && selectedAction === \"airstrike\" && !paused && !end && <div className=\"v100-targeting-guide\" role=\"status\">{lureControlHud && !lureControlHud.stopped ? \"装置か敵をタップして航空支援\" : \"戦場をタップして航空支援\"}<span>航空支援をもう一度押すと取り消し</span></div>}\n        {externalSession && (!assetsReady || assetError) && <V100BattleDeparture\n",
       "        <canvas ref={canvasRef} width={W} height={H} className={`battlefield ${selectedAction ? \"targeting\" : \"\"} ${battleVisible ? \"active\" : \"inactive\"}`} aria-label=\"連続座標の戦場\" aria-hidden={!battleVisible} onPointerMove={handleBattlefieldPointerMove} onPointerDown={handleBattlefieldPointerDown} onPointerUp={handleBattlefieldPointerUp} onPointerCancel={handleBattlefieldPointerCancel} onLostPointerCapture={handleBattlefieldLostPointerCapture} />\n        {externalSessionActive && screen === \"battle\" && selectedAction === \"airstrike\" && !paused && !end && <div className=\"v100-targeting-guide\" role=\"status\">{lureControlHud && !lureControlHud.stopped ? \"装置か敵をタップして航空支援\" : \"戦場をタップして航空支援\"}<span>航空支援をもう一度押すと取り消し</span></div>}\n        {externalSession && !battleVisible && <V100BattleDeparture\n"
+    ],
+    [
+      "    configureCanvas();\n    const observer = typeof ResizeObserver",
+      "    configureCanvas();\n    // Restoring a 2D context resets its transform even when the viewport did not resize.\n    const surface = canvasRef.current;\n    surface?.addEventListener(\"contextrestored\", configureCanvas);\n    const observer = typeof ResizeObserver"
+    ],
+    [
+      "      observer?.disconnect();\n      window.removeEventListener(\"resize\", configureCanvas);",
+      "      observer?.disconnect();\n      surface?.removeEventListener(\"contextrestored\", configureCanvas);\n      window.removeEventListener(\"resize\", configureCanvas);"
+    ],
+    [
+      "    let awaitingFirstPaint = externalSessionActive;",
+      "    let awaitingFirstPaint = externalSessionActive;\n    let contextLost = false;"
+    ],
+    [
+      "      if (!active\n        || frame !== null",
+      "      if (!active\n        || contextLost\n        || frame !== null"
+    ],
+    [
+      "    const onPageHide = () => suspendFrames();\n    const onPageShow = () => resumeFrames();",
+      "    const onPageHide = () => suspendFrames();\n    const onPageShow = () => resumeFrames();\n    const surface = canvasRef.current;\n    const onContextLost = () => {\n      contextLost = true;\n      suspendFrames();\n      if (externalSessionActive) {\n        awaitingFirstPaint = true;\n        setPaintedGeneration(null);\n      }\n    };\n    const onContextRestored = () => {\n      contextLost = false;\n      resumeFrames();\n    };\n    surface?.addEventListener(\"contextlost\", onContextLost);\n    surface?.addEventListener(\"contextrestored\", onContextRestored);\n    // The browser can lose the surface while the departure images are still loading.\n    if (surface?.getContext(\"2d\", BATTLE_CANVAS_CONTEXT_OPTIONS)?.isContextLost?.()) onContextLost();"
+    ],
+    [
+      "      active = false;\n      suspendFrames();\n      v100ImageSampler.clear();",
+      "      active = false;\n      surface?.removeEventListener(\"contextlost\", onContextLost);\n      surface?.removeEventListener(\"contextrestored\", onContextRestored);\n      suspendFrames();\n      v100ImageSampler.clear();"
     ]
   ],
   "app/manualAbilities.js": [

@@ -324,3 +324,55 @@ test("campaign departure covers decoded assets until the current battle frame is
   const loop = source.slice(source.indexOf("const loop = (now: number)"), source.indexOf("performanceCounters.renderFrames += 1"));
   assert.ok(loop.indexOf("drawWorld(") >= 0 && loop.indexOf("setPaintedGeneration(") > loop.indexOf("drawWorld("));
 });
+
+test("a lost battle surface blocks simulation through foreground changes until restoration", async () => {
+  const source = (await readFile(new URL("../app/AshfallGame.tsx", import.meta.url), "utf8")).replaceAll("\r\n", "\n");
+  const start = source.indexOf("let awaitingFirstPaint = externalSessionActive;");
+  const setup = source.slice(start, source.indexOf("const loop = (now: number)", start))
+    .replace("let frame: number | null", "let frame");
+  const handlers = source.slice(source.indexOf("const suspendFrames = ()", start),
+    source.indexOf("document.addEventListener", source.indexOf("const onPageShow = () => resumeFrames()", start)));
+  assert.match(source, /addEventListener\("contextrestored", configureCanvas\)/u);
+  assert.match(source, /removeEventListener\("contextrestored", configureCanvas\)/u);
+  const cleanup = source.slice(source.indexOf("active = false;", source.indexOf("const suspendFrames = ()", start)),
+    source.indexOf("v100ImageSampler.clear();", start));
+  for (const initialLoss of [false, true]) {
+    const surface = new EventTarget();
+    surface.getContext = () => ({ isContextLost: () => initialLoss });
+    const document = { visibilityState: "visible" };
+    const paints = [];
+    let scheduled = 0;
+    const controls = vm.runInNewContext(`(() => {
+      ${setup}
+      const loop = () => {};
+      ${handlers}
+      requestFrame();
+      return { onPageShow, close: () => { ${cleanup} } };
+    })()`, {
+      canvasRef: { current: surface }, BATTLE_CANVAS_CONTEXT_OPTIONS: {}, externalSessionActive: true,
+      document, window: { matchMedia: () => ({ matches: false }) }, pageHiddenRef: { current: false },
+      gameRef: { current: {} }, runtimePerformanceRef: { current: { rafRequests: 0, rafCancellations: 0 } },
+      createRuntimeFrameSchedule: () => ({}), resetRuntimeFrameSchedule: () => ({}), performance,
+      requestAnimationFrame: () => ++scheduled, cancelAnimationFrame: () => { scheduled -= 1; },
+      setPaintedGeneration: (value) => paints.push(value),
+    });
+    assert.equal(scheduled, initialLoss ? 0 : 1);
+    if (!initialLoss) surface.dispatchEvent(new Event("contextlost"));
+    controls.onPageShow();
+    assert.equal(scheduled, 0);
+    assert.deepEqual(paints, [null]);
+    document.visibilityState = "hidden";
+    surface.dispatchEvent(new Event("contextrestored"));
+    assert.equal(scheduled, 0);
+    document.visibilityState = "visible";
+    controls.onPageShow();
+    controls.onPageShow();
+    assert.equal(scheduled, 1);
+    assert.deepEqual(paints, [null], "only the draw loop can uncover the battlefield");
+    controls.close();
+    surface.dispatchEvent(new Event("contextlost"));
+    surface.dispatchEvent(new Event("contextrestored"));
+    assert.equal(scheduled, 0);
+    assert.deepEqual(paints, [null]);
+  }
+});
