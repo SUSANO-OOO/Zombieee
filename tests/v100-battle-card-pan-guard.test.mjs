@@ -28,6 +28,11 @@ test('declared ref and leaf import alone restore the complete accepted applicati
  for (const [before, after] of [
   ['status.state === "unlocking" || status.state === "recovery-needed"', 'status.state === "unlocking"'],
   ['} else if (status.state === "failed") {', '} else if (status.state === "locked") {'],
+  ["banner: string;\n  deploymentNotice?: string;\n  bannerTime: number;","banner: string;\n  bannerTime: number;"],
+  ["g.banner = g.deploymentNotice = v100BasePresentationFor(g.definition.missionConfig.v100StageNumber).onFoot","g.banner = v100BasePresentationFor(g.definition.missionConfig.v100StageNumber).onFoot"],
+  ["g.banner = g.deploymentNotice = `出撃枠はすべて使用中（${capacity.limit}/${capacity.limit}）`; g.bannerTime = .9;","g.banner = `出撃枠はすべて使用中（${capacity.limit}/${capacity.limit}）`; g.bannerTime = .9;"],
+  ["if (g.deployQueue.length >= 3) { g.banner = g.deploymentNotice = \"出撃待ちの3枠は満員\"; g.bannerTime = .9; }","if (g.deployQueue.length >= 3) { g.banner = \"出撃待ちの3枠は満員\"; g.bannerTime = .9; }"],
+  ["g.banner = g.deploymentNotice = `${card.name}、出撃待ち（${g.deployQueue.length}番目）`;","g.banner = `${card.name}、出撃待ち（${g.deployQueue.length}番目）`;"],
   ["const quickLead = quickGateApproach(g, mission.wave);", "const quickLead = true;"],
   ["quickLead: quickLead && entry.entryId === firstNewEntryId", "quickLead"],
   ["background={backgroundCacheRef.current[activeBattlefieldVisualId]}", "background={null}"],
