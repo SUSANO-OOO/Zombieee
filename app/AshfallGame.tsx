@@ -1,4 +1,5 @@
 "use client";
+import { ASSAULT_ORDER, assaultOrderView, issueAssaultOrder, assaultDamage } from './assaultOrder.js';
 import {selectV100BossSkillPlayback,v100BossSkillCue,v100BossSkillCues} from "./v100BossSkillAudio.js";
 import {selectV100BossCollapsePlayback,v100BossCollapseCue} from "./v100BossCollapseAudio.js";
 import {GAMEPLAY_PRODUCTION_AUDIO_MANIFEST} from './productionAudio.js';
@@ -1414,6 +1415,7 @@ type StationMetrics = {
 };
 
 type Game = {
+  assaultUntil?: number;
   v100TwinSpawnCount?: number;
   v100TwinResolvedPairs?: number[];
   definition: BattleDefinition;
@@ -1529,6 +1531,7 @@ type Game = {
 };
 
 type Hud = {
+  assaultOrder?: ReturnType<typeof assaultOrderView>;
   wavePrompt?: { label: string; canAdvance: boolean } | null;
   v100SupportId?: string | null;
   missionType: BattleDefinition["missionType"];
@@ -17056,6 +17059,15 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     });
   }, [hud.battleBarks.length, playProductionCue, screen]);
 
+  const orderAssault = useCallback(() => {
+    const g = gameRef.current;
+    if (externalBattleMode !== "campaign" || rejectBattleSaveBoundary("assault:save-pending")
+      || !issueAssaultOrder(g)) return;
+    g.banner = `一斉攻撃！ 拠点ダメージ${ASSAULT_ORDER.multiplier}倍・${ASSAULT_ORDER.seconds}秒`;
+    g.bannerTime = 1.4;
+    playUiOperationCue("deploy", "assault:push");
+  }, [externalBattleMode, playUiOperationCue, rejectBattleSaveBoundary]);
+
   const deployHuman = useCallback((kind: UnitKind) => {
     const g = gameRef.current;
     if (!g.running || g.paused || g.over) {
@@ -24488,9 +24500,9 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 }
                 const beforeHit = g.barricadeHp;
                 const roleEffect = roleEffectForAction({ unitKind: f.kind, action: "structure", targetKind: "infected-base" }) as RoleEffect | null;
-                const structureDamage = f.kind === "brute"
+                const structureDamage = assaultDamage(g, f.kind === "brute"
                   ? resolveTataraStrikeDamage(f.damage, { targetType: "infected-base" })
-                  : f.damage * structureDamageMultiplier(f.kind);
+                  : f.damage * structureDamageMultiplier(f.kind));
                 const structureWeaponEvents = weaponDamageEventsFor(f.kind, structureDamage);
                 const deferredStructureImpact = f.kind === "gunner"
                   || f.kind === "mrs-chiha"
@@ -25776,6 +25788,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
         }
         setHud({
           wavePrompt: campaignWavePrompt(g),
+          assaultOrder: externalBattleMode === "campaign" ? assaultOrderView(g) : null,
           missionType: g.definition.missionType, energy: Math.floor(g.energy), supportGauge: Math.floor(g.supportGauge), scrap: g.scrap, kills: g.kills,
           commandBaseRate: commandRegenForGame(g), commandRecovery: g.commandRecovery,
           supportItemCooldowns: { ...g.supportItemCooldowns },
@@ -26158,6 +26171,17 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                   const g = gameRef.current;
                   if (g.running && !g.paused && !g.over && !battleSaveBoundaryRef.current) requestCampaignWave(g);
                 }}><small>{hud.wavePrompt.label}</small><strong>次の波へ</strong><em>第{hud.wave + 1}波</em></button>
+                : hud.assaultOrder ? <button type="button" className="phase-block assault-order"
+                    data-active={hud.assaultOrder.seconds > 0}
+                    disabled={!!commonBattleActionBlockReason || !hud.assaultOrder.ready}
+                    onClick={orderAssault}
+                    aria-label={hud.assaultOrder.seconds > 0
+                      ? `一斉攻撃中、残り${hud.assaultOrder.seconds}秒`
+                      : `一斉攻撃、指揮${ASSAULT_ORDER.cost}で${ASSAULT_ORDER.seconds}秒間、通常攻撃の拠点ダメージ${ASSAULT_ORDER.multiplier}倍`}>
+                    <small>{hud.assaultOrder.seconds > 0 ? `残り${hud.assaultOrder.seconds}秒` : `指揮${ASSAULT_ORDER.cost}`}</small>
+                    <strong>{hud.assaultOrder.seconds > 0 ? `拠点×${ASSAULT_ORDER.multiplier}` : "一斉攻撃"}</strong>
+                    <em>第{hud.wave}波</em>
+                  </button>
                 : <div className="phase-block"><small>戦況</small><strong>{hud.wavePrompt?.label ?? phaseName}</strong><em>第{hud.wave}波</em></div>}
               <button className="icon-btn" onClick={togglePause} aria-disabled={battleSaveBoundaryRef.current} aria-label={paused ? "再開" : "一時停止"}>{paused ? "▶" : "Ⅱ"}</button>
               {compactBattleAudioUnlock ? <button className="icon-btn audio-btn audio-unlock-inline" data-state={audioUnlockUi} data-audio-unlock-control="true" onClick={enableAudio} disabled={audioUnlockUi === "pending" || Boolean(end || pendingResultCommit || battleSaveBoundaryRef.current)} aria-label={audioUnlockUi === "failed" ? "音声を再試行" : audioUnlockUi === "partial" ? "利用できない音声だけ再試行" : "音声を有効にする"} aria-live="polite"><b>♫</b><small>{compactAudioUnlockLabel}</small></button> : <button className={`icon-btn audio-btn ${musicActive ? "playing" : ""}`} data-playing={musicActive} data-muted={bgmMuted} disabled={Boolean(end || pendingResultCommit || battleSaveBoundaryRef.current)} onClick={toggleBgm} aria-label={bgmMuted ? "音楽を再生" : "音楽をミュート"}><b>{bgmMuted ? "×" : "♫"}</b><small>音楽</small></button>}
