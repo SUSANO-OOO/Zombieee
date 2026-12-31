@@ -11,6 +11,8 @@ import { V100_CENTRAL_SEAL, V100_CENTRAL_SEAL_STAGE } from "./v100CentralSeal.js
 import { V100_BAY_EVACUATION_STAGE, V100_BAY_REFUGEE_COUNT } from "./v100BayEvacuation.js";
 import { ARCHIVE_BOX_COUNT, V100_ARCHIVE_STAGE } from "./v100ArchiveExtraction.js";
 import { V100_BRIDGE_STAGE } from "./v100BridgeEscort.js";
+import { v100AvailableFormation } from "./v100StageParticipation.js";
+import { v100BasePresentationFor } from "./v100BasePresentation.js";
 
 const amount = value => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
 const counter = value => amount(value) && Number.isInteger(value);
@@ -179,6 +181,26 @@ export function v100LastVehicleHitText(result) {
   const secondsBeforeEnd = Math.round(elapsed - hit.time);
   const timing = secondsBeforeEnd > 0 ? `（終了${secondsBeforeEnd}秒前）` : "";
   return `${enemies.get(hit.enemyKind).displayName}の攻撃で耐久を${Math.ceil(hit.damage)}失いました${timing}。`;
+}
+
+// The report measures damage and healing, not deployment order or cause of death.
+// Offer one move for a retry, never infer that a particular unit stayed on the bench.
+export function v100RetryTacticFor(result, formationSlots) {
+  if (result?.won !== false || result.vehicleHp !== 0 || !counter(result.unitDeaths) || result.unitDeaths === 0) return null;
+  const stage = V100_STAGE_BY_ID[result.stageId];
+  if (stage?.missionType !== "assault" && stage?.missionType !== "boss") return null;
+  const report = normalizeV100BattleReport(result.battleReport);
+  if (!report?.units.length || !report.units.some(unit => unit.damageTaken > 0)) return null;
+  const available = v100AvailableFormation(stage.id, formationSlots);
+  const stats = id => report.units.find(unit => unit.unitId === id);
+  if (available.includes("unit-kumaverson") && available.includes("unit-babayaga")) {
+    const front = stats("unit-kumaverson");
+    const gunner = stats("unit-babayaga");
+    if (front?.damageTaken > 0 && !gunner?.damage) return "クマバーソンの次はババヤガで援護。";
+    if (gunner?.damageTaken > 0 && !front?.damageTaken) return "クマバーソンを前に出しババヤガを守ろう。";
+  }
+  if (available.includes("unit-nao") && !stats("unit-nao")?.healing) return "ナオを早めに出して前衛を回復。";
+  return `敵が集まったら${v100BasePresentationFor(stage.number).barrageLabel}を使おう。`;
 }
 
 function normalizeBossProgress(value) {

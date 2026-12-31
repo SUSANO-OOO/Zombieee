@@ -317,6 +317,8 @@
 #v100-campaign .v100-result-heading .v100-result-detail-jump:active { background: #cbb58c; }
 #v100-campaign .v100-result-heading .v100-result-detail-jump:focus-visible { outline: 2px solid #2b442e; outline-offset: 2px; }
 #v100-campaign[data-v100-phase="result"] .v100-result-scroll > p { margin: 4px 0; color: #30452f; font-size: 14px; line-height: 1.5; }
+#v100-campaign .v100-retry-tactic { display: inline-block; max-width: 100%; text-wrap: pretty; }
+#v100-campaign .v100-retry-tactic b { background: #30452f; color: #fff0ca; padding: 2px 5px; font-size: 12px; white-space: nowrap; }
 #v100-campaign .v100-result-lead-merit { border: 0; border-left: 2px solid #78825b; border-radius: 0; background: #c0c5a17d; color: #283d2b; }
 #v100-campaign .v100-result-lead-merit :is(strong,small) { color: #2c442e; }
 #v100-campaign[data-v100-phase="result"] .v100-result-scroll > div.v100-result-highlight {
