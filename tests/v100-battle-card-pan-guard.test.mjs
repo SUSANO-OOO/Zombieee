@@ -26,6 +26,8 @@ test('declared ref and leaf import alone restore the complete accepted applicati
  assert(source.includes(declaredGun));
  assert.throws(()=>restorePreBattleCardPanSource(file,source.replace(declaredGun,declaredGun.replace('PwaGunFinishPathsContext','PwaGunFinishPathsContextUnexpected'))),/gun source edit must occur exactly once/);
  for (const [before, after] of [
+  ['status.state === "unlocking" || status.state === "recovery-needed"', 'status.state === "unlocking"'],
+  ['} else if (status.state === "failed") {', '} else if (status.state === "locked") {'],
   ["background={backgroundCacheRef.current[activeBattlefieldVisualId]}", "background={null}"],
   ["kind === departureCrewKind", "kind !== departureCrewKind"],
   ["productionMixer.play(options.hurtVoiceCueId ?? voice.cueId", "productionMixer.play(voice.cueId"],
