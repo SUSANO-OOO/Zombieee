@@ -55,6 +55,57 @@ test("the final warning draws idle allies back to screen Omega before he can be 
   assert.deepEqual(decideAllyIntent({ ...context, unit: guard, missionType: "assault" }), baseline);
 });
 
+test("S08: a free melee ally reaches the last enemy fighting Nao before committing a hit", () => {
+  const ally = { id: 28, kind: "kumaverson", side: "human", x: 417, y: 240, lane: 0,
+    range: 31, bodyRadius: 16, ranged: false };
+  const turned = { id: 30, kind: "turned", side: "zombie", x: 440, y: 323, lane: 2,
+    combatReady: true, hp: 71, bodyRadius: 11 };
+  const context = { missionType: "assault", objective: 800, claims: new Map([[30, 1]]),
+    maxPursuersPerEnemy: 4, localThreatRadius: 175, hasLineOfSight: true };
+
+  for (const start of [ally, { ...ally, x: 508, y: 285, lane: 1 }]) {
+    let unit = start;
+    let previousIntent = null;
+    for (let i = 0; i < 24; i++) {
+      const intent = decideAllyIntent({ ...context, unit, assignedLane: start.lane, enemies: [turned],
+        laneTransitioning: unit.y !== start.y, previousIntent });
+      assert.equal(intent.assignedLane, start.lane);
+      assert.equal(intent.destinationLane, turned.lane);
+      const inReach = canNormalAttackTarget({ attacker: unit, target: turned, hasLineOfSight: true });
+      assert.equal(intent.attackable, inReach);
+      if (inReach) {
+        assert.equal(intent.targetId, turned.id);
+        break;
+      }
+      if (unit.lane !== turned.lane) {
+        assert.equal(intent.targetId, null);
+        assert.equal(intent.claimGranted, false);
+      }
+      const { y, lane } = advanceTowardLane({ y: unit.y, currentLane: unit.lane,
+        destinationLane: intent.destinationLane, laneCenters: [240, 285, 325], laneSpeed: 48, seconds: .1 });
+      unit = { ...advance(unit, intent, 7), y, lane };
+      previousIntent = intent;
+    }
+    assert.ok(canNormalAttackTarget({ attacker: unit, target: turned, hasLineOfSight: true }));
+    const released = decideAllyIntent({ ...context, unit, assignedLane: start.lane,
+      enemies: [{ ...turned, hp: 0 }], laneTransitioning: true });
+    assert.equal(released.destinationLane, start.lane);
+    assert.equal(released.targetId, null);
+  }
+
+  for (const change of [
+    { claims: {} }, { claims: { 30: 4 } }, { hasLineOfSight: false },
+    { enemies: [{ ...turned, combatReady: false }] }, { enemies: [{ ...turned, targetable: false }] },
+    { enemies: [{ ...turned, x: 700 }] }, { enemies: [{ ...turned, boss: true }] },
+    { enemies: [turned, { ...turned, id: 32 }] },
+    { missionType: "timed-defense" }, { missionType: "escort" }, { missionType: "boss-assault" },
+  ]) {
+    const idle = decideAllyIntent({ ...context, unit: ally, enemies: [turned], ...change });
+    assert.equal(idle.destinationLane, ally.lane);
+    assert.equal(idle.targetId, null);
+  }
+});
+
 test("S30: isolated melee allies close on a lone Omega without attacking across lanes", () => {
   const omega = { id: 33, kind: "takuya-omega", boss: true, side: "zombie", combatReady: true,
     x: 608, y: 282.5, lane: 1, hp: 7868, bodyRadius: 60 };
