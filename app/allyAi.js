@@ -349,10 +349,32 @@ export function decideAllyIntent({
   const urgentEnemies = currentEnemies.filter((enemy) => (
     enemy.attackingCrawler === true || enemy.threatensBase === true
   ));
+  // The last enemy can be close enough but two lanes away. A free marksman
+  // can help a teammate by stepping to center without changing the home lane.
+  const last = currentEnemies.length === 1 ? currentEnemies[0] : null;
+  const supportAcross = last && unit.ranged && unit.allowAdjacentLaneTargets
+    && (missionType === "assault" || missionType === "boss-assault")
+    && validLane(last.lane) && Math.abs(last.lane - deploymentLane) === 2
+    && (last.strikingAlly || last.strikingSelf || claimCount(claims, last.id) > 0);
+  if (supportAcross && unit.lane === deploymentLane) {
+    const { attacker, target } = normalizedCombatants(unit, last);
+    // Check the present distance and sight line. This is only a move. The
+    // real firing position must pass normal acquisition again after the step.
+    if (canNormalAttackTarget({ attacker: { ...attacker, lane: 1 }, target, hasLineOfSight })) {
+      return resultForDestination({
+        intent: ALLY_AI_INTENTS.INTERCEPT_ENEMY,
+        reachedIntent: ALLY_AI_INTENTS.INTERCEPT_ENEMY,
+        reason: "step-to-cover",
+        unitX, desiredX: unitX, previousIntent, deadband,
+        assignedLane: deploymentLane, destinationLane: 1,
+      });
+    }
+  }
   const candidateEnemies = laneTransitioning
     ? currentEnemies.filter((enemy) => {
       if (urgentEnemies.includes(enemy) || enemy.strikingSelf) return true;
       const { attacker, target } = normalizedCombatants(unit, enemy);
+      if (supportAcross && unit.lane === 1 && canNormalAttackTarget({ attacker, target, hasLineOfSight })) return true;
       if (enemy.strikingAlly && (unit.ranged === false && enemy.lane === unit.lane
         || canNormalAttackTarget({ attacker, target, hasLineOfSight }))) return true;
       if (previousIntent?.targetId === enemy.id && isMayoBossFlankTarget(attacker, target)) return true;

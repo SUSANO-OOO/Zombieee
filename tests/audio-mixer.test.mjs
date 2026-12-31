@@ -1416,6 +1416,52 @@ test('legacy aggregate manual burst keeps its original throttle, polyphony and t
   }finally{await h.mixer.dispose();}
 });
 
+test("recorded gunshots keep a dry attack and one filtered reflection on the same gain and pan", async () => {
+  const context = new FakeAudioContext();
+  context.createBiquadFilter = () => Object.assign(new FakeNode(), {
+    frequency: new FakeParam(), gain: new FakeParam(), Q: new FakeParam(),
+  });
+  context.createDelay = () => Object.assign(new FakeNode(), { delayTime: new FakeParam() });
+  const mixer = createAudioMixer({
+    manifest: V100_AUDIO_MANIFEST,
+    contextFactory: () => context,
+    fetcher: async () => ({ ok: true, status: 200, arrayBuffer: async () => new Uint8Array([1]).buffer }),
+    enableAcknowledgementTone: false,
+  });
+  await mixer.unlock();
+  try {
+    for (const id of ["weapon-suppressed-pistol", "ability-babayaga-appraise-shot", "weapon-rifle",
+      "v104-handgun", "ability-ranger-precision-shot", "weapon-gunner", "ability-gunner-suppression-muzzle", "weapon-smg"]) {
+      const handle = await mixer.play(id, { pan: -0.35 });
+      const voice = mixer.activeVoices.get(handle.id);
+      const [body] = voice.source.connections;
+      assert.equal(body.type, "peaking", id);
+      const [dry, delay] = body.connections;
+      assert.equal(dry, voice.gain);
+      assert.ok(delay.delayTime.value > 0 && delay.delayTime.value < 0.045);
+      const [filter] = delay.connections;
+      assert.equal(filter.type, "lowpass");
+      const [send] = filter.connections;
+      assert.ok(send.gain.value > 0 && send.gain.value < 0.3);
+      assert.deepEqual(send.connections, [dry]);
+      assert.equal(dry.connections[0], voice.panner);
+      assert.equal(voice.panner.pan.value, -0.35);
+      handle.stop();
+      for (const node of [body, delay, filter, send]) assert.equal(node.disconnected, true);
+    }
+    const other = await mixer.play("weapon-melee-impact");
+    const melee = mixer.activeVoices.get(other.id);
+    assert.equal(melee.source.connections[0], melee.gain);
+    context.createDelay = () => { throw new Error("effect unavailable"); };
+    context.currentTime += 2;
+    const fallback = await mixer.play("weapon-suppressed-pistol");
+    const dry = mixer.activeVoices.get(fallback.id);
+    assert.deepEqual(dry.source.connections, [dry.gain]);
+  } finally {
+    await mixer.dispose();
+  }
+});
+
 test("Babayaga's normal and manual shots have a stronger body and respect the caller's level", async () => {
   const context = new FakeAudioContext();
   const mixer = createAudioMixer({
