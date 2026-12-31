@@ -49,6 +49,16 @@ function objectiveReady(game, mission) {
   return !targetId || game.researchCoreTargets?.some(target => target.id === targetId && target.hp <= 0) === true;
 }
 
+function blocksRegroup(game) {
+  if (!(game.bannerTime > 0)) return false;
+  const { definition, banner, phase } = game;
+  if (definition.missionType !== 'assault' || !definition.missionConfig?.v100StageNumber || !banner) return true;
+  if (banner === game.deploymentNotice) return false;
+  // The phase reminder can share the HUD with the countdown, just like
+  // a deployment notice. Warnings and other presentations still interrupt it.
+  return !(phase > 1 && definition.phaseSchedule?.some(entry => entry.phase === phase && entry.label === banner));
+}
+
 export function campaignWaveReady(game, mission) {
   if (!objectiveReady(game, mission)) return false;
   const delay = campaignClearDelay(mission, game);
@@ -59,13 +69,7 @@ export function campaignWaveReady(game, mission) {
   const previous = clearWindows.get(game);
   const sameEvent = previous?.definition === game.definition
     && previous?.index === game.eventIndex && game.time >= previous.time;
-  // Queuing and launching a fighter each post a banner. Those actions must
-  // not restart the countdown. A different banner (e.g. a warning) still blocks.
-  const deploymentNotice = game.definition.missionType === 'assault'
-    && game.definition.missionConfig?.v100StageNumber
-    && game.banner && game.banner === game.deploymentNotice;
-  const occupied = enemyPending(game)
-    || game.bossDefeatPending === true || (game.bannerTime > 0 && !deploymentNotice);
+  const occupied = enemyPending(game) || game.bossDefeatPending === true || blocksRegroup(game);
   const since = occupied ? null : sameEvent && previous.since !== null ? previous.since : game.time;
   const requested = sameEvent && !occupied && previous.requested;
   clearWindows.set(game, { definition: game.definition, index: game.eventIndex, time: game.time, since, requested });

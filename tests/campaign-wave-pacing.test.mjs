@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { quickGateApproach, campaignWaveReady, campaignWavePrompt, requestCampaignWave, withClearDrivenAssaultWaves } from '../app/wavePacing.js';
 
 import { enemySpawnPortalPoint } from '../app/battleSpace.js';
+import { createBattleDefinition, phaseBannerForBattle, phaseForBattle } from '../app/battleDefinitions.js';
+import { V100_STAGES } from '../app/v100Registry.js';
 
 const mission = { at: 25, clearDelaySeconds: 1 };
 const readyTeam = () => Array.from({length:3},()=>({side:'human',hp:100,combatReady:true}));
@@ -28,6 +30,46 @@ test('living enemies, queued spawns and active presentations reset the clear win
     game.fighters = []; game.enemySpawn.pending = []; game.bannerTime = 0; game.bossDefeatPending = false;
     assert.equal(campaignWaveReady(game, mission), false);
     game.time = 32.5; assert.equal(campaignWaveReady(game, mission), true);
+  }
+});
+
+test('the station advance notice keeps the empty-field countdown running at both phase changes', () => {
+  const definition = createBattleDefinition(V100_STAGES[3].id, { v100: true });
+  for (const [at, index] of [[43, 2], [81, 4]]) {
+    const mission = definition.timeline[index];
+    const game = { ...fresh(), definition, eventIndex: index, time: at - 0.5 };
+    assert.equal(campaignWaveReady(game, mission), false);
+    game.time = at;
+    game.phase = phaseForBattle(definition, game.time);
+    game.banner = phaseBannerForBattle(definition, game.phase);
+    game.bannerTime = 3;
+    assert.equal(campaignWaveReady(game, mission), false);
+    assert.deepEqual(campaignWavePrompt(game), { label: '次波まで1秒', canAdvance: false });
+    game.time += 0.5;
+    game.bannerTime -= 0.5;
+    assert.equal(campaignWaveReady(game, mission), true);
+  }
+});
+
+test('an advance notice cannot bypass a hostile, a warning, a boss defeat or a different mission', () => {
+  const original = createBattleDefinition(V100_STAGES[3].id, { v100: true });
+  for (const block of [
+    g => g.enemySpawn.pending.push({ kind: 'walker' }),
+    g => g.fighters.push({ side: 'zombie', hp: 1 }),
+    g => { g.bossDefeatPending = true; },
+    g => { g.banner = '走鬼が後列を狙っている！'; },
+    g => { g.phase = 3; },
+    g => { g.definition.missionType = 'boss-assault'; },
+    g => { g.definition.missionConfig = {}; },
+  ]) {
+    const game = { ...fresh(), definition: { ...original }, eventIndex: 2, time: 43, phase: 2,
+      banner: phaseBannerForBattle(original, 2), bannerTime: 3 };
+    const mission = original.timeline[2];
+    block(game);
+    assert.equal(campaignWaveReady(game, mission), false);
+    game.time += 1.1;
+    assert.equal(campaignWaveReady(game, mission), false);
+    assert.equal(campaignWavePrompt(game), null);
   }
 });
 
