@@ -371,9 +371,15 @@ export function decideAllyIntent({
       });
     }
   }
+  // A guard held still by Iron Wall during Omega's entrance can end up on
+  // the far side of the boss. The gate is no help while Omega stands alone.
+  const closeOnOmega = missionType === "boss-assault" && last?.kind === "takuya-omega"
+    && last.combatReady === true && unit.ranged === false && unit.kind !== "mayo-chan"
+    && validLane(last.lane) && Math.abs(last.lane - deploymentLane) === 1;
   const candidateEnemies = laneTransitioning
     ? currentEnemies.filter((enemy) => {
       if (urgentEnemies.includes(enemy) || enemy.strikingSelf) return true;
+      if (closeOnOmega && unit.lane === enemy.lane) return true;
       const { attacker, target } = normalizedCombatants(unit, enemy);
       if (supportAcross && unit.lane === 1 && canNormalAttackTarget({ attacker, target, hasLineOfSight })) return true;
       if (enemy.strikingAlly && (unit.ranged === false && enemy.lane === unit.lane
@@ -393,6 +399,20 @@ export function decideAllyIntent({
     maxPursuersPerEnemy: normalizedClaimLimit,
     hasLineOfSight,
   });
+
+  if (closeOnOmega && !selected) {
+    const { attacker, target } = normalizedCombatants(unit, last);
+    // Move only. A lock still requires real contact or legal lane acquisition.
+    if (canAcquireCombatTarget({ attacker: { ...attacker, lane: last.lane }, target, hasLineOfSight })) {
+      return resultForDestination({
+        intent: ALLY_AI_INTENTS.INTERCEPT_ENEMY,
+        reachedIntent: ALLY_AI_INTENTS.INTERCEPT_ENEMY,
+        reason: "omega-intercept",
+        unitX, desiredX: destinationWithinRange({ fromX: unitX, targetX: last.x, attackRange: unit.range }),
+        previousIntent, deadband, assignedLane: deploymentLane, destinationLane: last.lane,
+      });
+    }
+  }
 
   // A free melee fighter can close on a nearby assailant in the next lane.
   // Move first. Normal target acquisition still owns the eventual strike.
