@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeV100BattleReport, v100BattleReportFor, v100VehicleHitFor, v100LastVehicleHitText } from "../app/v100BattleReport.js";
+import { normalizeV100BattleReport, v100BattleReportFor, v100VehicleHitFor, v100LastVehicleHitText, v100RetryTacticFor } from "../app/v100BattleReport.js";
 import { applyV100SaveMutation, createDefaultV100Save, deserializeV100Save, normalizeV100Save, serializeV100Save } from "../app/v100Save.js";
 import { createV100BattleResult, finalizeV100PendingResult, recordV100PendingResult } from "../app/v100Transactions.js";
 import { V100_STAGE_IDS, v100StageReward, v100StarsForVehicle, v100StarTargetsForVehicle } from "../app/v100Registry.js";
@@ -28,6 +28,29 @@ const settle = (save, value) => {
   assert.equal(settled.applied, true);
   return reload(settled.save);
 };
+
+test("retry advice follows battle measurements and the available squad without changing either", () => {
+  const squad = ["unit-babayaga", "unit-kumaverson", "unit-nao"];
+  const row = (unitId, damage, damageTaken, healing = 0) => ({ unitId, damage, damageTaken, healing });
+  const front = row("unit-kumaverson", 1781, 729);
+  const gunner = row("unit-babayaga", 1550, 120);
+  const battleReport = { wave: 5, kills: 25, units: [front, row("unit-nao", 177, 248, 278)] };
+  const loss = { won: false, stageId: V100_STAGE_IDS[3], vehicleHp: 0, unitDeaths: 9, battleReport };
+  const original = structuredClone({ loss, squad });
+  const advise = (units, slots = squad) => v100RetryTacticFor({ ...loss, battleReport: { ...battleReport, units } }, slots);
+  assert.match(v100RetryTacticFor(loss, squad), /クマバーソン.*ババヤガ/);
+  assert.match(advise([gunner]), /クマバーソン.*ババヤガ/);
+  assert.match(advise([front, gunner]), /ナオ/);
+  assert.doesNotMatch(advise([front], ["unit-kumaverson"]), /ババヤガ|ナオ/);
+  assert.match(advise([front], ["unit-kumaverson"]), /車両砲撃/);
+  assert.match(v100RetryTacticFor({ ...loss, stageId: V100_STAGE_IDS[4] }, ["unit-kumaverson"]), /援護射撃/);
+  assert.deepEqual({ loss, squad }, original);
+  for (const override of [
+    { won: true }, { vehicleHp: 1 }, { unitDeaths: undefined }, { unitDeaths: 0 }, { unitDeaths: -1 },
+    { battleReport: null }, { battleReport: { ...battleReport, units: [] } },
+    { stageId: "unknown" }, { stageId: V100_STAGE_IDS[5] },
+  ]) assert.equal(v100RetryTacticFor({ ...loss, ...override }, squad), null);
+});
 
 test("last vehicle damage records only actual HP loss and survives settlement without changing rewards", () => {
   const hit = v100VehicleHitFor({ enemyKind: "runner", time: 24.5, beforeHp: 9, afterHp: 0 });

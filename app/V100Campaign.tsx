@@ -73,7 +73,7 @@ import { createV100EventAudioOwner } from "./v100EventAudio.js";
 import { v100EventPresentationFor } from "./v100EventPresentation.js";
 import { v100SurfaceScore } from "./v100Music.js";
 import { v100ActionPortraitSubjects, v100DialogueSlots, v100PortraitFraming } from "./v100DialogueComposition.js";
-import { normalizeV100BattleReport, v100BattleMeritsFor, v100BattleReportFor, v100LastVehicleHitText, v100EscortResultText, v100DefenseResultText, v100DeviceResultText } from "./v100BattleReport.js";
+import { normalizeV100BattleReport, v100BattleMeritsFor, v100BattleReportFor, v100LastVehicleHitText, v100RetryTacticFor, v100EscortResultText, v100DefenseResultText, v100DeviceResultText } from "./v100BattleReport.js";
 import { v100MissionBriefingFor, v100MissionThreatsFor } from "./v100MissionBriefing.js";
 import { v100StoryPortraitPath } from "./v100StoryPortraitPaths.js";
 import { v100RewardPresentationFor } from "./v100RewardPresentation.js";
@@ -1221,7 +1221,7 @@ export function V100Campaign() {
       )}
 
       {flow.phase === "result" && (
-        <ResultView busy={saveBusy} result={flow.pendingResult} previousResult={save.lastResult} previousBestStars={Number(save.bestStars[String(flow.pendingResult?.stageId ?? "")]) || 0} alreadyCompleted={save.completedStageIds.includes(String(flow.pendingResult?.stageId ?? ""))} canCollectReadReplay={canCollectReadReplay} onCollectReadReplay={collectReadReplayReward} onReadConversation={readResultConversation} onContinue={continueFromResult} onRetry={retryDefeat} onFormation={() => leaveDefeatResult("formation")} onMap={() => leaveDefeatResult("map")} />
+        <ResultView formationSlots={save.formationSlots} busy={saveBusy} result={flow.pendingResult} previousResult={save.lastResult} previousBestStars={Number(save.bestStars[String(flow.pendingResult?.stageId ?? "")]) || 0} alreadyCompleted={save.completedStageIds.includes(String(flow.pendingResult?.stageId ?? ""))} canCollectReadReplay={canCollectReadReplay} onCollectReadReplay={collectReadReplayReward} onReadConversation={readResultConversation} onContinue={continueFromResult} onRetry={retryDefeat} onFormation={() => leaveDefeatResult("formation")} onMap={() => leaveDefeatResult("map")} />
       )}
 
       {logOpen && <EventLogView save={save} resumeLabel={flow.eventId ? eventDisplayLabel(flow.eventId) : flow.stageId ? stageDisplayNameFor(V100_STAGE_BY_ID[flow.stageId]) : "ステージ選択"} resumeObjective={flow.stageId && ["formation", "battle", "map"].includes(flow.phase) ? objectiveLabelFor(V100_STAGE_BY_ID[flow.stageId]) : null} currentNodes={isEventPhase(flow.phase) && event ? event.nodes.slice(0,storyPage.endIndex+1) : []} busy={saveBusy} onAutoSkipChange={enabled => applySaveTransaction(applyV100SaveMutation(save, draft => ({ ...draft, settings: { ...draft.settings, autoSkipReadStory: enabled } })))} onReplay={(eventId) => { setReplayEventId(eventId); setReplayNodeIndex(0); }} onClose={() => setLogOpen(false)} />}
@@ -1721,7 +1721,7 @@ function StarCriteria({ maxHp, stageNumber }: { maxHp: number; stageNumber?: num
   </div>;
 }
 
-function ResultView({ busy, result, previousResult, previousBestStars, alreadyCompleted, canCollectReadReplay, onCollectReadReplay, onReadConversation, onContinue, onRetry, onFormation, onMap }: { busy: boolean; result: Record<string, unknown> | null; previousResult: Record<string, unknown> | null; previousBestStars: number; alreadyCompleted: boolean; canCollectReadReplay: boolean; onCollectReadReplay: () => void; onReadConversation: () => void; onContinue: () => void; onRetry: () => void; onFormation: () => void; onMap: () => void }) {
+function ResultView({ formationSlots, busy, result, previousResult, previousBestStars, alreadyCompleted, canCollectReadReplay, onCollectReadReplay, onReadConversation, onContinue, onRetry, onFormation, onMap }: { formationSlots: readonly (string | null)[]; busy: boolean; result: Record<string, unknown> | null; previousResult: Record<string, unknown> | null; previousBestStars: number; alreadyCompleted: boolean; canCollectReadReplay: boolean; onCollectReadReplay: () => void; onReadConversation: () => void; onContinue: () => void; onRetry: () => void; onFormation: () => void; onMap: () => void }) {
   const resultScrollRef = useRef<HTMLDivElement>(null);
   const resultDetailsRef = useRef<HTMLDListElement>(null);
   const resultDetailsId = useId();
@@ -1766,6 +1766,7 @@ function ResultView({ busy, result, previousResult, previousBestStars, alreadyCo
   const bossHpPercentText = bossHpPercent > 0 && bossHpPercent < 1 ? "1%未満" : `${Math.round(bossHpPercent)}%`;
   const bossRemainingHpText = boss ? `残りHP ${Math.ceil(boss.hp ?? 0)} / ${boss.maxHp}（${bossHpPercentText}）` : "";
   const lastVehicleHit = v100LastVehicleHitText(result);
+  const retryTactic = v100RetryTacticFor(result, formationSlots);
   const hasVehicleIntegrity = Number.isFinite(maxHp) && maxHp > 0 && typeof result?.vehicleHp === "number" && Number.isFinite(result.vehicleHp);
   const escortResult = v100EscortResultText(result);
   const defenseResult = v100DefenseResultText(result);
@@ -1795,7 +1796,9 @@ function ResultView({ busy, result, previousResult, previousBestStars, alreadyCo
         <h2>{won ? "ステージクリア！" : "敗北"}</h2>
         {hasMoreDetails && <button className="v100-result-detail-jump" type="button" aria-controls={resultDetailsId} data-ui-sound="advance" onClick={showResultDetails}>詳しい結果 <span aria-hidden="true">↓</span></button>}
       </header>
-      {!won && defeatReason && <p className="v100-defeat-reason">{defeatReason}</p>}
+      {!won && defeatReason && <p className="v100-defeat-reason">{defeatReason}
+        {retryTactic && <span className="v100-retry-tactic"><b>次の一手</b> {retryTactic}</span>}
+      </p>}
       {won && <div className="v100-result-highlight has-earned-stars"><strong><V100StageStars stars={runStars} label="今回の評価" /></strong><span><b>{`今回 ${runStars}/3　記録 ${previousBestStars} → ${nextBestStars}/3`}</b><small className="v100-result-pending-reward">受取予定 +{rewardCaps + bonusStar2 + bonusStar3} CAPS</small></span></div>}
       <dl className="v100-result-records" id={resultDetailsId} ref={resultDetailsRef} tabIndex={-1}>
         <div><dt>{escortResult && basePresentation.label === "装甲車両" ? "装甲車の耐久" : basePresentation.healthLabel}</dt><dd>{hasVehicleIntegrity ? `${vehicleHp} / ${maxHp}（${Math.floor(hpPercent)}%）` : "記録なし"}</dd></div>
@@ -1807,7 +1810,8 @@ function ResultView({ busy, result, previousResult, previousBestStars, alreadyCo
           {deviceResult?.detail && <span>{deviceResult.detail}</span>}
           {boss?.state === "active" && <span>{bossRemainingHpText}</span>}
           <small className="v100-defeat-facts">
-            <span>{report ? `第${report.wave}波・${report.kills}体撃破` : "波数・撃破数の記録なし"}</span>
+            <span>{report ? `第${report.wave}波・${report.kills}体撃破` : "波数・撃破数の記録なし"}
+              {recordedDeaths !== null && ` / 戦闘不能 ${recordedDeaths}回`}</span>
           </small>
           {lastVehicleHit && <small className="v100-result-last-hit"><b>直前の被害</b> {lastVehicleHit}</small>}
         </div>}
