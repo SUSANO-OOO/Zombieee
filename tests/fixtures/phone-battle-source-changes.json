@@ -1,6 +1,10 @@
 {
   "app/AshfallGame.tsx": [
     [
+      "const BATTLE_CANVAS_CONTEXT_OPTIONS: CanvasRenderingContext2DSettings = { alpha: false, desynchronized: true };",
+      "// Present the stage and fighters together. Low-latency presentation can expose the background alone.\nconst BATTLE_CANVAS_CONTEXT_OPTIONS: CanvasRenderingContext2DSettings = { alpha: false, desynchronized: false };"
+    ],
+    [
       "          g.battlePresentation = advanceBattlePresentationRuntime(g.battlePresentation, dt);",
       "          // The outcome freezes combat, but the boss can still be falling while the result waits.\n          if (g.over && !g.resultPresented && !g.survivalRun) {\n            for (const [index, corpse] of g.corpses.entries()) {\n              if (corpse.side === \"zombie\" && corpse.deathClass === \"boss\" && corpse.state === \"dying\") {\n                g.corpses[index] = advanceEnemyLifecycle(corpse, dt) as Corpse;\n              }\n            }\n          }\n          g.battlePresentation = advanceBattlePresentationRuntime(g.battlePresentation, dt);"
     ],

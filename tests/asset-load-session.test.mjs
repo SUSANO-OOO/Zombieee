@@ -325,6 +325,18 @@ test("campaign departure covers decoded assets until the current battle frame is
   assert.ok(loop.indexOf("drawWorld(") >= 0 && loop.indexOf("setPaintedGeneration(") > loop.indexOf("drawWorld("));
 });
 
+test("battle setup, painting and recovery request a complete opaque frame", async () => {
+  const source = await readFile(new URL("../app/AshfallGame.tsx", import.meta.url), "utf8");
+  const options = source.match(/const BATTLE_CANVAS_CONTEXT_OPTIONS: CanvasRenderingContext2DSettings = ([^;]+);/u)?.[1];
+  assert.ok(options);
+  const settings = vm.runInNewContext(`(${options})`);
+  assert.equal(settings.alpha, false);
+  assert.equal(settings.desynchronized, false);
+  for (const call of ["canvas.getContext", "canvas?.getContext", "surface?.getContext"]) {
+    assert.ok(source.includes(`${call}("2d", BATTLE_CANVAS_CONTEXT_OPTIONS)`), call);
+  }
+});
+
 test("a lost battle surface blocks simulation through foreground changes until restoration", async () => {
   const source = (await readFile(new URL("../app/AshfallGame.tsx", import.meta.url), "utf8")).replaceAll("\r\n", "\n");
   const start = source.indexOf("let awaitingFirstPaint = externalSessionActive;");
