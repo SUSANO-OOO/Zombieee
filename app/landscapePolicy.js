@@ -38,11 +38,17 @@ export function subscribeLandscape(notify, win = window, doc = document) {
     notify();
   };
   const stop = observeForegroundLayout(check, win, doc);
+  // Layout can return to landscape without delivering the last orientation
+  // or window resize event. Recheck the same media query before painting.
+  const layout = doc.documentElement && typeof win.ResizeObserver === "function"
+    ? new win.ResizeObserver(check) : null;
+  layout?.observe(doc.documentElement);
   media.addEventListener("change", check);
   win.addEventListener("resize", check);
   win.addEventListener("orientationchange", check);
   return () => {
     stop();
+    layout?.disconnect();
     media.removeEventListener("change", check);
     win.removeEventListener("resize", check);
     win.removeEventListener("orientationchange", check);
