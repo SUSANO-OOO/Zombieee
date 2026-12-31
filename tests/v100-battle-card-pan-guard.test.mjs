@@ -31,6 +31,8 @@ test('declared ref and leaf import alone restore the complete accepted applicati
   ["productionMixer.play(options.hurtVoiceCueId ?? voice.cueId", "productionMixer.play(voice.cueId"],
   ["productionMixer.play(options.hurtVoiceCueId ?? voice.cueId", "productionMixer.play(options.hurtVoiceCueId ?? voice.asset.id"],
   ["precisionEnd: lastHit", "precisionEnd: firstHit"],
+  ["!issueAssaultOrder(g)", "false"],
+  ["assaultDamage(g, f.kind", "assaultDamage(null, f.kind"],
   ["playEnemyContactCue(g, reactionTarget, reactionDamage)", "playEnemyContactCue(g, reactionTarget, 0)"],
  ]) {
   assert.ok(source.includes(before));
