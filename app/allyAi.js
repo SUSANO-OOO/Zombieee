@@ -376,10 +376,18 @@ export function decideAllyIntent({
   const closeOnOmega = missionType === "boss-assault" && last?.kind === "takuya-omega"
     && last.combatReady === true && unit.ranged === false && unit.kind !== "mayo-chan"
     && validLane(last.lane) && Math.abs(last.lane - deploymentLane) === 1;
+  // Don't walk past the last local fight to wait at the stronghold. A
+  // teammate's lock lets a free melee ally start moving before the first hit.
+  const engaged = last ? claimCount(claims, last.id) : 0;
+  const supportLast = missionType === "assault" && last?.combatReady === true
+    && !last.boss && !last.attackingCrawler && !last.threatensBase && unit.ranged === false
+    && validLane(last.lane) && last.lane !== deploymentLane
+    && engaged > 0 && (engaged < normalizedClaimLimit || previousIntent?.targetId === last.id)
+    && Math.hypot(last.x - unitX, last.y - unit.y) <= localThreatRadius;
   const candidateEnemies = laneTransitioning
     ? currentEnemies.filter((enemy) => {
       if (urgentEnemies.includes(enemy) || enemy.strikingSelf) return true;
-      if (closeOnOmega && unit.lane === enemy.lane) return true;
+      if ((closeOnOmega || supportLast) && unit.lane === enemy.lane) return true;
       const { attacker, target } = normalizedCombatants(unit, enemy);
       if (supportAcross && unit.lane === 1 && canNormalAttackTarget({ attacker, target, hasLineOfSight })) return true;
       if (enemy.strikingAlly && (unit.ranged === false && enemy.lane === unit.lane
@@ -400,14 +408,14 @@ export function decideAllyIntent({
     hasLineOfSight,
   });
 
-  if (closeOnOmega && !selected) {
+  if ((closeOnOmega || supportLast) && !selected) {
     const { attacker, target } = normalizedCombatants(unit, last);
     // Move only. A lock still requires real contact or legal lane acquisition.
     if (canAcquireCombatTarget({ attacker: { ...attacker, lane: last.lane }, target, hasLineOfSight })) {
       return resultForDestination({
         intent: ALLY_AI_INTENTS.INTERCEPT_ENEMY,
         reachedIntent: ALLY_AI_INTENTS.INTERCEPT_ENEMY,
-        reason: "omega-intercept",
+        reason: closeOnOmega ? "omega-intercept" : "cover-last-enemy",
         unitX, desiredX: destinationWithinRange({ fromX: unitX, targetX: last.x, attackRange: unit.range }),
         previousIntent, deadband, assignedLane: deploymentLane, destinationLane: last.lane,
       });
