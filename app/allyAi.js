@@ -318,6 +318,7 @@ export function decideAllyIntent({
   missionType = "assault",
   unit = {},
   enemies = [],
+  incomingBoss = null,
   objective = null,
   defenseAnchor = null,
   forwardAnchor = null,
@@ -518,6 +519,25 @@ export function decideAllyIntent({
       assignedLane: deploymentLane,
       destinationLane: deploymentLane,
       takuyaDefeated,
+    });
+  }
+
+  // Omega's entry ends behind the normal advance line. During the warning
+  // screen his leading edge without locking or shooting an entering fighter.
+  if (missionType === "boss-assault" && !currentEnemies.length
+    && incomingBoss?.kind === "takuya-omega" && incomingBoss.hp > 0
+    && incomingBoss.gateEntering && incomingBoss.combatReady === false
+    && Number.isFinite(incomingBoss.combatReadyX) && incomingBoss.bodyRadius > 0) {
+    const front = incomingBoss.combatReadyX - incomingBoss.bodyRadius;
+    const desiredX = destinationWithinRange({
+      fromX: 0, targetX: front, attackRange: unit.attackRange ?? unit.range,
+      contactRange, rangePadding, ranged: unit.ranged,
+    });
+    return resultForDestination({
+      intent: ALLY_AI_INTENTS.RETURN_TO_DEFENSE,
+      reachedIntent: ALLY_AI_INTENTS.HOLD_DEFENSE_LINE,
+      reason: "omega-entry", unitX, desiredX, previousIntent, deadband,
+      assignedLane: deploymentLane,
     });
   }
 

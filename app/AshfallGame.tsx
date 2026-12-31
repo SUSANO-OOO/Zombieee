@@ -8298,7 +8298,8 @@ function drawStageGeometryDebug(ctx: CanvasRenderingContext2D, g: Game) {
 }
 
 type GraphicsProfile = ReturnType<typeof resolveGraphicsProfile>;
-const BATTLE_CANVAS_CONTEXT_OPTIONS: CanvasRenderingContext2DSettings = { alpha: false, desynchronized: true };
+// Present the stage and fighters together. Low-latency presentation can expose the background alone.
+const BATTLE_CANVAS_CONTEXT_OPTIONS: CanvasRenderingContext2DSettings = { alpha: false, desynchronized: false };
 type StaticBattlefieldCache = {
   key: string;
   canvas: HTMLCanvasElement | null;
@@ -22089,6 +22090,9 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
 
         const movementStageGeometry = stageGeometryFor(g.definition.stageId, activeStageViewportId);
         const actualXDeltaByFighterId = new Map<number, number>();
+        const incomingBoss = g.definition.missionConfig.v100StageNumber === 30
+          ? g.fighters.find(enemy => enemy.kind === "takuya-omega" && enemy.gateEntering)
+          : null;
         for (const f of g.fighters) {
           if (g.definition.missionType === STATION_MISSION_TYPES.SEQUENTIAL_SEAL
             && f.kind === "gate-eater") {
@@ -23396,6 +23400,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
               },
               assignedLane,
               enemies: intentEnemies,
+              incomingBoss,
               objective: objectiveX === null ? null : { x: objectiveX, active: true },
               defenseAnchor: { 0: BASE_X + 205, 1: BASE_X + 225, 2: BASE_X + 205 },
               forwardAnchor: { 0: defenseFrontX - 15, 1: defenseFrontX, 2: defenseFrontX - 15 },
@@ -23414,6 +23419,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
             });
             if (medicCohesionDestination
               && allyIntent.targetId === null
+              && allyIntent.reason !== "omega-entry"
               && allyIntent.reason !== "crawler-under-attack") {
               allyIntent = {
                 ...allyIntent,
