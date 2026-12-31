@@ -1484,6 +1484,7 @@ type Game = {
   resultPresented: boolean;
   lastVehicleHit?: ReturnType<typeof v100VehicleHitFor>;
   banner: string;
+  deploymentNotice?: string;
   bannerTime: number;
   flashOverlay: number;
   combo: number;
@@ -3161,7 +3162,7 @@ function spawnHuman(g: Game, kind: UnitKind, runOutFromCrawler = false) {
     ...createUnitRoleRuntime(card),
   });
   addParticles(g, deployment.combatReadyX, deployment.combatReadyY, "#d0b48b", 7);
-  g.banner = v100BasePresentationFor(g.definition.missionConfig.v100StageNumber).onFoot
+  g.banner = g.deploymentNotice = v100BasePresentationFor(g.definition.missionConfig.v100StageNumber).onFoot
     ? `${card.name}、出撃！`
     : `${card.name} // 装甲車両から出撃`;
   g.bannerTime = .8;
@@ -17085,12 +17086,12 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     const capacity = humanDeploymentCapacityForGame(g);
     if (!capacity.canReserve) {
       playUiOperationCue("reject", `deploy:${kind}:formation-full`);
-      g.banner = `出撃枠はすべて使用中（${capacity.limit}/${capacity.limit}）`; g.bannerTime = .9;
+      g.banner = g.deploymentNotice = `出撃枠はすべて使用中（${capacity.limit}/${capacity.limit}）`; g.bannerTime = .9;
       return false;
     }
     if (!card || !g.formationKinds.includes(kind) || g.deployQueue.length >= 3 || !canDeploy({ running: g.running, paused: g.paused, over: g.over, command: g.energy, cost: card.cost, cooldown: g.deployCooldowns[kind] })) {
       playUiOperationCue("reject", `deploy:${kind}:unavailable`);
-      if (g.deployQueue.length >= 3) { g.banner = "出撃待ちの3枠は満員"; g.bannerTime = .9; }
+      if (g.deployQueue.length >= 3) { g.banner = g.deploymentNotice = "出撃待ちの3枠は満員"; g.bannerTime = .9; }
       return false;
     }
     g.energy -= card.cost;
@@ -17101,7 +17102,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     const deployedKinds = deploymentHistory.get(g) ?? new Set<UnitKind>();
     deployedKinds.add(kind);
     deploymentHistory.set(g, deployedKinds);
-    g.banner = `${card.name}、出撃待ち（${g.deployQueue.length}番目）`;
+    g.banner = g.deploymentNotice = `${card.name}、出撃待ち（${g.deployQueue.length}番目）`;
     g.bannerTime = .7;
     playUiOperationCue("deploy", `deploy:${kind}:queue`);
     return true;
