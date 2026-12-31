@@ -14,6 +14,18 @@ const DEFAULT_CATEGORY_VOLUMES = Object.freeze({
 });
 
 const ORDINARY_COMBAT_CATEGORIES = ["weapons", "melee", "monsters"];
+// The targeting chirp masks the suppressed shot, and each grenade flight
+// overlaps the next launch. Keep the original onset, pan and bus routing.
+function manualCueMix(cueId) {
+  switch (cueId) {
+    case "ability-babayaga-appraise-mark": return { gain: 0.28, decay: 0.13 };
+    case "weapon-mrs-chiha-grenade-flight": return { gain: 0.42, decay: 0.18 };
+    case "ability-mrs-chiha-salvo-shot": return { gain: 1.48 };
+    case "v105-fist-wave-impact": return { gain: 2.25 };
+    default: return null;
+  }
+}
+
 // Keep the recorded muzzle transient sharp, then give the suppressed
 // report a lower, fuller decay without raising the whole effects bus.
 function shotProfile(cueId) {
@@ -1379,8 +1391,9 @@ export class AudioMixer {
     const panner = typeof context.createStereoPanner === "function" ? context.createStereoPanner() : null;
     const now = context.currentTime;
     const shot = shotProfile(cueId);
+    const balance = manualCueMix(cueId);
     const level = asset.gain * (Number.isFinite(options.volume) ? options.volume : 1);
-    const volume = clamp(level * (shot?.attack ?? 1), 0, 2);
+    const volume = clamp(level * (shot?.attack ?? balance?.gain ?? 1), 0, 2);
     const fadeInSeconds = Math.max(0, options.fadeInMs ?? 0) / 1000;
     source.buffer = buffer;
     source.loop = options.loop ?? alias?.loop ?? asset.loop;
@@ -1393,6 +1406,7 @@ export class AudioMixer {
       rampParamValue(gain.gain, Math.max(0.0001, volume), now + fadeInSeconds);
     } else {
       setParamValue(gain.gain, volume, now);
+      if (balance?.decay) rampParamValue(gain.gain, 0, now + balance.decay);
       if (shot) {
         rampParamValue(gain.gain, clamp(level * shot.body, 0, 2), now + 0.045);
         rampParamValue(gain.gain, volume, now + 0.18);

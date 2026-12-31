@@ -1481,3 +1481,36 @@ test("Babayaga's normal and manual shots have a stronger body and respect the ca
   }
   await mixer.dispose();
 });
+
+test("manual hit sounds stand out from the mark and flight cues without changing unrelated sounds", async () => {
+  const context = new FakeAudioContext();
+  const mixer = createAudioMixer({
+    manifest: V100_AUDIO_MANIFEST,
+    contextFactory: () => context,
+    fetcher: async () => ({ok: true, status: 200, arrayBuffer: async () => new Uint8Array([1]).buffer}),
+    enableAcknowledgementTone: false,
+  });
+  await mixer.unlock();
+  for (const [id, scale, decay] of [
+    ["ability-babayaga-appraise-mark", 0.28, 0.13],
+    ["weapon-mrs-chiha-grenade-flight", 0.42, 0.18],
+    ["ability-mrs-chiha-salvo-shot", 1.48],
+    ["v105-fist-wave-impact", 2.25],
+    ["v105-fist-wave-charge", 1],
+    ["ability-mrs-chiha-salvo-impact", 1],
+    ["ability-mrs-chiha-salvo-final", 1],
+    ["ability-medic-treatment", 1],
+  ]) {
+    const handle = await mixer.play(id, {volume: 0.5, playbackRate: 1.04});
+    const voice = mixer.activeVoices.get(handle.id);
+    const expected = V100_AUDIO_MANIFEST.assetById[id].gain * 0.5 * scale;
+    assert.equal(voice.volume, expected, id);
+    assert.equal(voice.source.playbackRate.value, 1.04, id);
+    const events = [{kind:"set", value:expected, at:context.currentTime}];
+    if (decay) events.push({kind:"ramp", value:0, at:context.currentTime + decay});
+    assert.deepEqual(voice.gain.gain.events, events, id);
+    handle.stop(0);
+    assert.equal(mixer.activeVoices.has(handle.id), false);
+  }
+  await mixer.dispose();
+});
