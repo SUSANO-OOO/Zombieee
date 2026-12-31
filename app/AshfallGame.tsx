@@ -8298,7 +8298,8 @@ function drawStageGeometryDebug(ctx: CanvasRenderingContext2D, g: Game) {
 }
 
 type GraphicsProfile = ReturnType<typeof resolveGraphicsProfile>;
-const BATTLE_CANVAS_CONTEXT_OPTIONS: CanvasRenderingContext2DSettings = { alpha: false, desynchronized: true };
+// Present the stage and fighters together. Low-latency presentation can expose the background alone.
+const BATTLE_CANVAS_CONTEXT_OPTIONS: CanvasRenderingContext2DSettings = { alpha: false, desynchronized: false };
 type StaticBattlefieldCache = {
   key: string;
   canvas: HTMLCanvasElement | null;
