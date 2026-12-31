@@ -1351,6 +1351,18 @@
     [
       "            }\n            const clearDriven = campaignClearDelay(mission) !== null;\n            if (!campaignWaveReady(g, mission)) break;",
       "            }\n            const clearDriven = campaignClearDelay(mission, g) !== null;\n            if (!campaignWaveReady(g, mission)) break;"
+    ],
+    [
+      "import { decideAllyIntent } from \"./allyAi.js\";",
+      "import { allyCoverReason, decideAllyIntent } from \"./allyAi.js\";"
+    ],
+    [
+      "              const strike = enemy.recentStrike;\n              const victim = strike && g.time - strike.time <= 2\n                ? fighterById.get(strike.victimId) : undefined;",
+      "              const cover = allyCoverReason(f, enemy, fighterById, g.time);"
+    ],
+    [
+      "                strikingSelf: victim === f,\n                strikingAlly: Boolean(victim && victim.hp > 0 && fighterDistance(f, victim) <= 160),",
+      "                strikingSelf: cover === \"self\",\n                strikingAlly: cover === \"ally\","
     ]
   ],
   "app/manualAbilities.js": [
