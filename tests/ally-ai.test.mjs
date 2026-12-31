@@ -55,6 +55,55 @@ test("the final warning draws idle allies back to screen Omega before he can be 
   assert.deepEqual(decideAllyIntent({ ...context, unit: guard, missionType: "assault" }), baseline);
 });
 
+test("S30: isolated melee allies close on a lone Omega without attacking across lanes", () => {
+  const omega = { id: 33, kind: "takuya-omega", boss: true, side: "zombie", combatReady: true,
+    x: 608, y: 282.5, lane: 1, hp: 7868, bodyRadius: 60 };
+  const guard = { id: 1, kind: "guardian", side: "human", lane: 2, assignedLane: 2, x: 768, y: 325,
+    ranged: false, range: 32, bodyRadius: 18 };
+  const input = { missionType: "boss-assault", objective: 800, enemies: [omega], claims: { 33: 5 },
+    maxPursuersPerEnemy: 4, localThreatRadius: 175, hasLineOfSight: true };
+  // The first guard is stranded behind the boss. The other stalls just outside contact.
+  for (const [start, boss] of [[guard, omega], [{ ...guard, id: 25, lane: 0, assignedLane: 0, x: 555, y: 240 },
+    { ...omega, x: 627 }]]) {
+    let unit = start;
+    let previousIntent = null;
+    for (let i = 0; i < 32; i++) {
+      const intent = decideAllyIntent({ ...input, unit, enemies: [boss],
+        laneTransitioning: unit.lane !== start.lane || unit.y !== start.y, previousIntent });
+      assert.equal(intent.assignedLane, start.lane);
+      assert.equal(intent.destinationLane, 1);
+      assert.equal(intent.attackable, canNormalAttackTarget({ attacker: unit, target: boss, hasLineOfSight: true }));
+      if (i === 0) {
+        assert.equal(intent.targetId, null);
+        assert.equal(intent.claimGranted, false);
+        assert.equal(intent.moveDirection, Math.sign(boss.x - start.x));
+      }
+      if (intent.attackable) {
+        assert.equal(intent.targetId, 33);
+        break;
+      }
+      const { y, lane } = advanceTowardLane({ y: unit.y, currentLane: unit.lane, destinationLane: intent.destinationLane,
+        laneCenters: [240, 285, 325], laneSpeed: 50, seconds: .1 });
+      unit = { ...advance(unit, intent, 6), y, lane };
+      previousIntent = intent;
+    }
+    assert.ok(canNormalAttackTarget({ attacker: unit, target: boss, hasLineOfSight: true }));
+    const released = decideAllyIntent({ ...input, unit, enemies: [], laneTransitioning: true });
+    assert.equal(released.destinationLane, start.lane);
+    assert.equal(released.targetId, null);
+  }
+  for (const change of [
+    { enemies: [{ ...omega, kind: "walker", boss: false }] },
+    { enemies: [omega, { id: 21, kind: "walker", x: 420, hp: 12, lane: 0 }] },
+    { enemies: [{ ...omega, combatReady: false }] }, { enemies: [{ ...omega, hp: 0 }] },
+    { enemies: [{ ...omega, targetable: false }] }, { hasLineOfSight: false }, { missionType: "assault" },
+  ]) {
+    const intent = decideAllyIntent({ ...input, unit: guard, ...change });
+    assert.equal(intent.destinationLane, guard.lane);
+    assert.equal(intent.targetId, null);
+  }
+});
+
 function seededRandom(seed) {
   let state = seed >>> 0;
   return () => {
