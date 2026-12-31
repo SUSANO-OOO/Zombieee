@@ -10511,7 +10511,14 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     });
     productionMixerRef.current = mixer;
     const unsubscribeAudioStatus = mixer.subscribeStatus((status: { state?: string; needsGesture?: boolean; error?: string | null }) => {
-      if (status.state === "unlocking") {
+      // A previous success must never dismiss a later failure or pending recovery.
+      if (audioSuccessTimerRef.current !== null) {
+        window.clearTimeout(audioSuccessTimerRef.current);
+        audioSuccessTimerRef.current = null;
+      }
+      // The mixer attempts recovery itself and reports failed if it needs a retry.
+      if (status.state === "unlocking" || status.state === "recovery-needed") {
+        if (status.state === "recovery-needed") updateAudioAvailability("context", "retrying");
         setAudioUnlockVisible(true);
         setAudioUnlockUi("pending");
       } else if (status.state === "running") {
@@ -10526,13 +10533,12 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
         } else if (!audioActivationPendingRef.current) {
           setAudioUnlockVisible(true);
           setAudioUnlockUi("success");
-          if (audioSuccessTimerRef.current !== null) window.clearTimeout(audioSuccessTimerRef.current);
           audioSuccessTimerRef.current = window.setTimeout(() => {
             setAudioUnlockVisible(false);
             audioSuccessTimerRef.current = null;
           }, 1800);
         }
-      } else if (status.state === "failed" || status.state === "recovery-needed") {
+      } else if (status.state === "failed") {
         updateAudioAvailability("context", "failed");
         setAudioUnlockVisible(true);
         setAudioUnlockUi("failed");
