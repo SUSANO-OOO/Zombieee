@@ -402,3 +402,64 @@ test("the president uses the same prior-guard clearance boundary without removin
     assert.equal(d.timeline.find(e=>e.units.includes(d.bossEnemyKind)).waitForPriorWaveClear,true);
   }
 });
+
+function emptyBossField(number, index, time) {
+  const definition = createBattleDefinition(V100_STAGES[number - 1].id, {v100:true});
+  const g = {definition, eventIndex:index, time, bannerTime:0, enemySpawn:{nextEntryId:1,pending:[]},
+    fighters:[{side:"human",hp:1,combatReady:true}]};
+  const queued = [];
+  const context = {g, campaignWaveReady, isBossFighter, v100AssaultObjectProfile, activeStageViewportId:"844x340",
+    isBossEnemyKind:kind => kind === definition.bossEnemyKind,
+    enqueueEnemyWave:(runtime, event) => {
+      queued.push(event.wave);
+      return {...runtime, nextEntryId:runtime.nextEntryId + event.units.length,
+        pending:event.units.map((kind,i) => ({kind,entryId:runtime.nextEntryId + i}))};
+    },
+    enemySpawnPortalPoint:()=>({legacyLane:1}), announceBossEntrance:()=>{}, playCue:()=>{}, emitBattleBark:()=>{},
+  };
+  return {g, queued, step:seconds => {g.time += seconds; runConsumer(context);}};
+}
+
+for (const [stage, index, time] of [[5,1,8], [30,5,62]]) {
+  test("Stage " + stage + " advances an empty prelude after one second without skipping occupied lanes", () => {
+    const {g, queued, step} = emptyBossField(stage, index, time);
+    g.enemySpawn.pending.push({kind:"walker"});
+    step(0); step(2);
+    assert.deepEqual(queued, []);
+    g.enemySpawn.pending = [];
+    step(0); step(.75);
+    assert.deepEqual(queued, []);
+    step(.25);
+    assert.deepEqual(queued, [index + 1]);
+    step(2);
+    assert.deepEqual(queued, [index + 1]);
+  });
+}
+
+for (const [number, index, time] of [[3,4,41], [5,8,90], [30,6,87]]) {
+  test("Stage " + number + " keeps HP gates while the boss lives and sends outstanding waves after an early kill", () => {
+    const {g, queued, step} = emptyBossField(number, index, time);
+    const boss = {side:"zombie",kind:g.definition.bossEnemyKind,hp:1,maxHp:500};
+    g.fighters.push(boss);
+    step(0); step(2);
+    assert.deepEqual(queued, [], "living boss still uses the authored threshold and timestamp");
+    g.fighters.pop();
+    g.bossDefeatPending = true;
+    step(0); step(2);
+    assert.deepEqual(queued, [], "wait for the defeat handoff");
+    g.bossDefeatPending = false;
+    g.bossDefeated = true;
+    for (const wave of g.definition.timeline.slice(index)) {
+      const count = queued.length;
+      g.enemySpawn.pending = [];
+      g.bannerTime = 0;
+      step(0); step(.75);
+      assert.equal(queued.length, count);
+      step(.25);
+      assert.equal(queued.length, count + 1);
+      assert.equal(queued.at(-1), wave.wave);
+      step(2);
+      assert.equal(queued.length, count + 1, "pending entrants block the next early wave");
+    }
+  });
+}

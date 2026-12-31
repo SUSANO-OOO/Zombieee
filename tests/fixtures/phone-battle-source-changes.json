@@ -1347,6 +1347,10 @@
     [
       "                currentLane: f.lane,\n                destinationLane: (f.navigationRecovery.recoveryLane ?? f.anchorLane ?? f.lane) as Lane,\n                laneCenters: activeLaneCenters,",
       "                currentLane: f.lane,\n                destinationLane: (f.navigationRecovery.recoveryLane ?? allyIntent?.destinationLane ?? f.anchorLane ?? f.lane) as Lane,\n                laneCenters: activeLaneCenters,"
+    ],
+    [
+      "            }\n            const clearDriven = campaignClearDelay(mission) !== null;\n            if (!campaignWaveReady(g, mission)) break;",
+      "            }\n            const clearDriven = campaignClearDelay(mission, g) !== null;\n            if (!campaignWaveReady(g, mission)) break;"
     ]
   ],
   "app/manualAbilities.js": [

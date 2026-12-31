@@ -21614,7 +21614,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 continue;
               }
             }
-            const clearDriven = campaignClearDelay(mission) !== null;
+            const clearDriven = campaignClearDelay(mission, g) !== null;
             if (!campaignWaveReady(g, mission)) break;
             const scheduled = g.time >= mission.at;
             const earlyCandidate = !scheduled && Number.isFinite(mission.advanceOnClearAfter)

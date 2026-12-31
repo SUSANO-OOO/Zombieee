@@ -10,9 +10,19 @@ const enemyPending = game => game.enemySpawn.pending.length > 0
 const deployed = game => game.fighters.some(fighter =>
   fighter.side === 'human' && fighter.hp > 0 && fighter.combatReady);
 const regroupSeconds = 3;
-export function campaignClearDelay(mission) {
+export function campaignClearDelay(mission, game) {
   if (Number.isFinite(mission?.clearDelaySeconds)) return Math.min(1, Math.max(0, mission.clearDelaySeconds));
   if (mission?.waitForPriorWaveClear && Number.isFinite(mission.advanceOnClearAfter)) return 1;
+  // Only pull future contacts into an empty arena. At the scheduled time
+  // the normal timeline owns overlapping waves, HP thresholds and gates.
+  if (game?.definition?.missionType === 'boss-assault' && game.time < mission?.at) {
+    if (Number.isFinite(mission.advanceOnClearAfter)) return 1;
+    if (mission.waitForPriorWaveClear && mission.units?.includes(game.definition.bossEnemyKind)) return 1;
+    // Required post-boss waves still count towards victory. Optional adds
+    // that exist only while their owner is alive must never be revived.
+    if (mission.addWave && !mission.bossOnly && Number.isFinite(mission.bossHpRatio)
+      && game.bossDefeated === true) return 1;
+  }
   return null;
 }
 
@@ -28,7 +38,7 @@ function objectiveReady(game, mission) {
 
 export function campaignWaveReady(game, mission) {
   if (!objectiveReady(game, mission)) return false;
-  const delay = campaignClearDelay(mission);
+  const delay = campaignClearDelay(mission, game);
   if (delay === null) return true;
   // For authored boss preludes this is an opportunity to advance early.
   // At the original cue the timeline still enforces its own prior-wave gate.
@@ -47,7 +57,7 @@ export function campaignWaveReady(game, mission) {
 
 export function campaignWavePrompt(game) {
   const mission = game.definition.timeline?.[game.eventIndex];
-  const delay = campaignClearDelay(mission);
+  const delay = campaignClearDelay(mission, game);
   if (delay === null || !objectiveReady(game, mission) || enemyPending(game)) return null;
   const state = clearWindows.get(game);
   if (!state || state.index !== game.eventIndex || state.definition !== game.definition
