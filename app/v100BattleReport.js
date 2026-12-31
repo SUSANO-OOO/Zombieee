@@ -1,6 +1,6 @@
 import { CLINICAL_RESCUE_COUNT, V100_CLINICAL_STAGE } from "./v100ClinicalRescue.js";
 import { campaignUnitIdToCombatKind } from "./campaign.js";
-import { V100_BOSS_BY_ID, V100_STAGE_BY_ID, V100_STAGE_IDS, V100_UNITS } from "./v100Registry.js";
+import { V100_BOSS_BY_ID, V100_STAGE_BY_ID, V100_STAGE_IDS, V100_UNITS, V100_VEHICLE } from "./v100Registry.js";
 import { ENEMY_CONTENT } from "./content/enemyCatalog.js";
 import { V100_MISSION_VEHICLES } from "./v100MissionVehicles.js";
 import { V100_DEFENSE_OBJECTIVES } from "./v100DefenseObjectives.js";
@@ -191,6 +191,16 @@ export function v100RetryTacticFor(result, formationSlots) {
   if (stage?.missionType !== "assault" && stage?.missionType !== "boss") return null;
   const report = normalizeV100BattleReport(result.battleReport);
   if (!report?.units.length || !report.units.some(unit => unit.damageTaken > 0)) return null;
+  // The final defense continues after Omega falls. Save the shared gauge
+  // for a different target depending on how far the player got.
+  const boss = report.bossProgress;
+  if (stage.number === 30 && boss?.bossId === "boss-takuya-omega") {
+    if (boss.state === "defeated") return "最後の増援に車両砲撃を残そう。";
+    if (boss.state === "active" && boss.hp > 0) {
+      const strike = V100_VEHICLE.abilities.find(ability => ability.id === "vehicle-airstrike");
+      return `支援${strike.battleCost}を温存。Ωが現れたら${strike.displayName}！`;
+    }
+  }
   const available = v100AvailableFormation(stage.id, formationSlots);
   const stats = id => report.units.find(unit => unit.unitId === id);
   if (available.includes("unit-kumaverson") && available.includes("unit-babayaga")) {

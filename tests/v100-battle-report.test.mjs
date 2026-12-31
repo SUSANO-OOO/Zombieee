@@ -52,6 +52,26 @@ test("retry advice follows battle measurements and the available squad without c
   ]) assert.equal(v100RetryTacticFor({ ...loss, ...override }, squad), null);
 });
 
+test("final defense retries distinguish the live boss from enemies left after the kill", () => {
+  const slots = ["unit-kumaverson", "unit-babayaga", "unit-nao"];
+  const units = [{ unitId: "unit-babayaga", damage: 290, damageTaken: 70, healing: 0 }];
+  const base = { won: false, stageId: V100_STAGE_IDS[29], vehicleHp: 0, unitDeaths: 3 };
+  const alive = { bossId: "boss-takuya-omega", state: "active", hp: 3889, maxHp: 9200 };
+  const down = { ...alive, state: "defeated", hp: 0 };
+  const advice = (bossProgress, changes = {}) => v100RetryTacticFor({
+    ...base, battleReport: { wave: 7, kills: 40, units, bossProgress }, ...changes,
+  }, slots);
+  assert.match(advice(alive), /支援85.*航空支援/);
+  assert.match(advice(down), /増援.*車両砲撃/);
+  for (const progress of [null, { ...alive, state: "not-encountered" }, { ...alive, hp: 0 },
+    { ...alive, bossId: "boss-takuya" }, { ...down, hp: 1 }]) {
+    assert.match(advice(progress), /クマバーソン.*ババヤガ/);
+  }
+  assert.match(advice(alive, { stageId: V100_STAGE_IDS[2] }), /クマバーソン.*ババヤガ/);
+  assert.equal(advice(alive, { won: true }), null);
+  assert.equal(advice(down, { vehicleHp: 55 }), null);
+});
+
 test("last vehicle damage records only actual HP loss and survives settlement without changing rewards", () => {
   const hit = v100VehicleHitFor({ enemyKind: "runner", time: 24.5, beforeHp: 9, afterHp: 0 });
   assert.deepEqual(hit, { enemyKind: "runner", time: 24.5, damage: 9 });
