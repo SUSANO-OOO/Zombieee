@@ -931,3 +931,30 @@ test("100 deterministic Stage 3 seeds produce zero AI pass-throughs and reacquir
     "the regression simulation must detect disabled target acquisition",
   );
 });
+
+test("cover fire interrupts an old target while returning to formation but still requires a clear shot", () => {
+  const unit = { id: 1, kind: "babayaga", x: 350, y: 100, lane: 0, assignedLane: 1, ranged: true,
+    allowAdjacentLaneTargets: true, range: 155 };
+  const enemy = { id: 2, x: 410, y: 170, lane: 1, hp: 30, strikingAlly: true };
+  const input = { unit, enemies: [enemy], laneTransitioning: true, hasLineOfSight: true };
+  assert.equal(decideAllyIntent(input).targetId, 2);
+  assert.equal(decideAllyIntent({ ...input, hasLineOfSight: false }).targetId, null);
+  assert.equal(decideAllyIntent({ ...input, enemies: [{ ...enemy, hp: 0 }] }).targetId, null);
+  const attacker = { ...enemy, id: 3, strikingSelf: true };
+  const previousIntent = { targetId: 2 };
+  assert.equal(decideAllyIntent({ ...input, enemies: [enemy, attacker], previousIntent }).targetId, 3);
+  const breach = { ...enemy, id: 4, attackingCrawler: true };
+  assert.equal(decideAllyIntent({ ...input, enemies: [breach, attacker] }).targetId, 4);
+});
+
+test("an idle melee ally changes lanes to help before striking, and leaves a distant threat alone", () => {
+  const unit = { id: 1, kind: "brawler", x: 350, y: 100, lane: 0, assignedLane: 0, range: 36, ranged: false };
+  const enemy = { id: 2, x: 375, y: 170, lane: 1, hp: 30, strikingAlly: true };
+  const intent = decideAllyIntent({ unit, enemies: [enemy] });
+  assert.equal(intent.destinationLane, 1);
+  assert.equal(intent.targetId, null);
+  const arrived = { ...unit, lane: 1, y: 170 };
+  assert.equal(decideAllyIntent({ unit: arrived, enemies: [enemy], laneTransitioning: true }).targetId, 2);
+  assert.equal(decideAllyIntent({ unit, enemies: [{ ...enemy, x: 600 }] }).destinationLane, 0);
+  assert.equal(decideAllyIntent({ unit, enemies: [{ ...enemy, strikingAlly: false }] }).destinationLane, 0);
+});

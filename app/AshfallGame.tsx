@@ -5,7 +5,7 @@ import {GAMEPLAY_PRODUCTION_AUDIO_MANIFEST} from './productionAudio.js';
 import { createCommandRecoveryRuntime, armCommandRecovery, advanceCommandRecovery, commandDeploymentWait, commandRecoveryWorldActionPending } from './commandRecovery.js';
 
 import { v177PaisenPhotoComboJointPose } from './v177PaisenPhotoCombo.js';
-import { campaignWaveReady, campaignWavePrompt, requestCampaignWave } from './wavePacing.js';
+import { campaignClearDelay, campaignWaveReady, campaignWavePrompt, requestCampaignWave } from './wavePacing.js';
 import { queueV105FistWave, resolveV105FistWavePaint, advanceV105FistWaves, drawV105FistWaves, v105FistWaveSnapshot, clearV105FistWaves } from './v105PaisenFistWave.js';
 import { startV105AbilityName, drawV105AbilityNames, v105AbilityNameSnapshot, v105AbilityNamePainted, v105EnemyAbilityName, clearV105AbilityNames } from './v105AbilityNames.js';
 import { drawV100StationMud } from "./v100StationMudVfx.js";
@@ -978,6 +978,7 @@ type Fighter = {
   targetId: number | null;
   targetObjectId: number | null;
   crawlerDefenseTargetId?: number | null;
+  recentStrike?: { victimId: number; time: number };
   retargetIn: number;
   nextLaneDecisionAt: number;
   bodyRadius: number;
@@ -2875,6 +2876,9 @@ function applyIncomingHumanDamage(
   } else {
     target.hp -= protectedTarget.damage;
   }
+  if (attacker?.side === "zombie" && (target.hp < targetHpBefore || redirectedDamage > 0)) {
+    attacker.recentStrike = { victimId: target.id, time: g.time };
+  }
   recordUnitDamageTaken(g, target.kind, Math.max(0, targetHpBefore) - Math.max(0, target.hp));
   queueV104HumanHurt(g,target,targetHpBefore,humanVoiceCueForUnit(target.kind,"hurt"));
   if(target.hp<targetHpBefore)noteV102GoreImpact(g,target,{weapon:attacker?.kind,originX:attacker?.x??contactOrigin?.x,originY:attacker?.y??contactOrigin?.y,damage:targetHpBefore-target.hp});
@@ -3130,7 +3134,7 @@ function spawnHuman(g: Game, kind: UnitKind, runOutFromCrawler = false) {
     speed: card.speed, damage: card.damage, range: card.range, cooldown: 0, supportCooldown: 0,
     attackEvery: card.attackEvery, flash: 0, step: Math.random() * 4, attack: 0, knock: 0, variant: id % 3,
     targetId: null, targetObjectId: null, retargetIn: 0, nextLaneDecisionAt: 0, bodyRadius: bodyRadiusFor(kind), laneSpeed, spawnGrace: .95,
-    combatReady: !runOutFromCrawler, gateEntering: runOutFromCrawler, entryDirection: 1, spawnPortalId: runOutFromCrawler ? "crawler-door" : null, entryStepDistance: 0, gateEntrySpeed: Math.max(54, card.speed * 3.2), combatReadyX: deployment.combatReadyX,
+    combatReady: !runOutFromCrawler, gateEntering: runOutFromCrawler, entryDirection: 1, spawnPortalId: runOutFromCrawler ? "crawler-door" : null, entryStepDistance: 0, gateEntrySpeed: Math.max(70, card.speed * 4), combatReadyX: deployment.combatReadyX,
     combatReadyY: deployment.combatReadyY,
     entryRampX: "rampFootX" in deployment ? deployment.rampFootX : deployment.combatReadyX,
     entryRampY: "rampFootY" in deployment ? deployment.rampFootY : deployment.combatReadyY,
@@ -21610,7 +21614,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 continue;
               }
             }
-            const clearDriven = Number.isFinite(mission.clearDelaySeconds);
+            const clearDriven = campaignClearDelay(mission) !== null;
             if (!campaignWaveReady(g, mission)) break;
             const scheduled = g.time >= mission.at;
             const earlyCandidate = !scheduled && Number.isFinite(mission.advanceOnClearAfter)
@@ -22098,7 +22102,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
           const movementStartX = f.x;
           const humanMovementSpeed = f.side === "human"
             ? stationHumanMoveSpeed({
-              baseSpeed: f.speed * mayoFeralMultiplier * manualMovementMultiplier,
+              baseSpeed: f.speed * 1.32 * mayoFeralMultiplier * manualMovementMultiplier,
               slowMultiplier: f.slowMultiplier ?? 1,
               runtime: g.stageMission,
               missionType: g.definition.missionType,
@@ -22107,7 +22111,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
             : f.speed * mayoBiteSlowMultiplier;
           const humanLaneSpeed = f.side === "human"
             ? stationHumanMoveSpeed({
-              baseSpeed: f.laneSpeed * mayoFeralMultiplier * manualMovementMultiplier,
+              baseSpeed: f.laneSpeed * 1.25 * mayoFeralMultiplier * manualMovementMultiplier,
               slowMultiplier: f.slowMultiplier ?? 1,
               runtime: g.stageMission,
               missionType: g.definition.missionType,
@@ -23278,6 +23282,9 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
             const stagingForAssignedLane = f.x <= MUSTER_X + 12 && returningToAssignedLane;
             const tacticalEnemies = enemies;
             const allyTargetCandidates = tacticalEnemies.map((enemy) => {
+              const strike = enemy.recentStrike;
+              const victim = strike && g.time - strike.time <= 2
+                ? fighterById.get(strike.victimId) : undefined;
               const blockingCrawlerRouteObject = selectBlockingContainer({
                 enemyX: enemy.x,
                 enemyY: enemy.y,
@@ -23307,6 +23314,8 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 bodyRadius: enemy.bodyRadius,
                 verticalDistance: Math.abs(f.y - enemy.y),
                 attackingCrawler,
+                strikingSelf: victim === f,
+                strikingAlly: Boolean(victim && victim.hp > 0 && fighterDistance(f, victim) <= 160),
                 crawlerDefenseCapacity: crawlerDefenseResponderCapacity({ enemyKind: enemy.kind }),
                 inContact: fighterDistance(f, enemy) <= f.bodyRadius + enemy.bodyRadius,
                 attackEligible: canAcquireCombatTarget({
@@ -24817,7 +24826,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
               const laneStep = advanceTowardLane({
                 y: f.y,
                 currentLane: f.lane,
-                destinationLane: (f.navigationRecovery.recoveryLane ?? f.anchorLane ?? f.lane) as Lane,
+                destinationLane: (f.navigationRecovery.recoveryLane ?? allyIntent?.destinationLane ?? f.anchorLane ?? f.lane) as Lane,
                 laneCenters: activeLaneCenters,
                 laneSpeed: humanLaneSpeed,
                 seconds: dt,

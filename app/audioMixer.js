@@ -14,6 +14,25 @@ const DEFAULT_CATEGORY_VOLUMES = Object.freeze({
 });
 
 const ORDINARY_COMBAT_CATEGORIES = ["weapons", "melee", "monsters"];
+// Keep the recorded muzzle transient sharp, then give the suppressed
+// report a lower, fuller decay without raising the whole effects bus.
+function shotProfile(cueId) {
+  switch (cueId) {
+    case "weapon-suppressed-pistol":
+    case "ability-babayaga-appraise-shot":
+      return { attack: 1.5, body: 1.85, rate: 0.9 };
+    case "weapon-rifle":
+    case "v104-handgun":
+    case "ability-ranger-precision-shot":
+      return { attack: 1.32, body: 1.4, rate: 0.95 };
+    case "weapon-gunner":
+    case "ability-gunner-suppression-muzzle":
+      return { attack: 1.18, body: 1.2, rate: 0.97 };
+    default:
+      return null;
+  }
+}
+
 function ordinaryCombatGainDuring(asset, options, priority) {
   const category = asset.category;
   if (category === "bgm" || category === "ambience") return 1;
@@ -1321,16 +1340,25 @@ export class AudioMixer {
     const gain = context.createGain();
     const panner = typeof context.createStereoPanner === "function" ? context.createStereoPanner() : null;
     const now = context.currentTime;
-    const volume = clamp(asset.gain * (Number.isFinite(options.volume) ? options.volume : 1), 0, 2);
+    const shot = shotProfile(cueId);
+    const level = asset.gain * (Number.isFinite(options.volume) ? options.volume : 1);
+    const volume = clamp(level * (shot?.attack ?? 1), 0, 2);
     const fadeInSeconds = Math.max(0, options.fadeInMs ?? 0) / 1000;
     source.buffer = buffer;
     source.loop = options.loop ?? alias?.loop ?? asset.loop;
-    if (source.playbackRate && Number.isFinite(options.playbackRate)) source.playbackRate.value = clamp(options.playbackRate, 0.5, 2);
+    if (source.playbackRate && (shot || Number.isFinite(options.playbackRate))) {
+      const rate = Number.isFinite(options.playbackRate) ? options.playbackRate : shot.rate;
+      source.playbackRate.value = clamp(rate, 0.5, 2);
+    }
     if (fadeInSeconds > 0) {
       setParamValue(gain.gain, 0.0001, now);
       rampParamValue(gain.gain, Math.max(0.0001, volume), now + fadeInSeconds);
     } else {
       setParamValue(gain.gain, volume, now);
+      if (shot) {
+        rampParamValue(gain.gain, clamp(level * shot.body, 0, 2), now + 0.045);
+        rampParamValue(gain.gain, volume, now + 0.18);
+      }
     }
     const ordinaryCombatGain = ordinaryCombatGainDuring(asset, options, priority);
     const combatForeground = ordinaryCombatGain < 1;

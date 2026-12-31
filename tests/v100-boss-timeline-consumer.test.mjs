@@ -8,7 +8,7 @@ import { battleOutcomeFor, objectiveForBattle } from "../app/battleDefinitions.j
 import { V100_STAGES } from "../app/v100Registry.js";
 import { isBossFighter } from "../app/bossFoundation.js";
 import { v100AssaultObjectProfile } from "../app/v100AssaultObjects.js";
-import { campaignWaveReady } from "../app/wavePacing.js";
+import { campaignWaveReady, campaignClearDelay } from "../app/wavePacing.js";
 import { hasCentralSeal } from "../app/v100CentralSeal.js";
 import { createEstuaryFloodgateRuntime, floodgateIngressDisposition } from "../app/v100EstuaryFloodgate.js";
 import { hasV100LureControl, v100LureWaveBlocked } from "../app/v100CorporateControl.js";
@@ -27,7 +27,7 @@ const code=ts.transpileModule(consumer,{compilerOptions:{target:ts.ScriptTarget.
 
 const runConsumer = context => {
   const { missionType, missionConfig } = context.g.definition;
-  vm.runInNewContext(code, { ...context, centralSeal: hasCentralSeal(missionType, missionConfig),
+  vm.runInNewContext(code, { ...context, campaignClearDelay, centralSeal: hasCentralSeal(missionType, missionConfig),
     lureControl: hasV100LureControl(context.g.definition), v100LureWaveBlocked, floodgateIngressDisposition,
     WORLD_GEOMETRY, STATION_AUDIO_CUE_IDS });
 };
