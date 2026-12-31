@@ -26,6 +26,35 @@ function advance(unit, intent, speed = 40) {
   return { ...unit, x: unit.x + step };
 }
 
+test("the final warning draws idle allies back to screen Omega before he can be targeted", () => {
+  const incomingBoss = { kind: "takuya-omega", side: "zombie", hp: 9200, gateEntering: true,
+    combatReady: false, combatReadyX: 659, bodyRadius: 60, id: 99, x: 902, lane: 1 };
+  const context = { missionType: "boss-assault", objective: 800, enemies: [], incomingBoss };
+  const guard = { kind: "guardian", x: 768, range: 32, ranged: false, lane: 0 };
+  const medic = { kind: "medic", x: 678, range: 118, ranged: true, lane: 2 };
+  const screen = decideAllyIntent({ ...context, unit: guard });
+  const rear = decideAllyIntent({ ...context, unit: medic });
+  for (const [unit, intent] of [[guard, screen], [medic, rear]]) {
+    assert.equal(intent.targetId, null);
+    assert.equal(intent.attackable, false);
+    assert.equal(intent.destinationLane, unit.lane);
+    assert.equal(intent.moveDirection, -1);
+    assert.ok(intent.destinationX < incomingBoss.combatReadyX - incomingBoss.bodyRadius);
+    const settled = decideAllyIntent({ ...context, unit: { ...unit, x: intent.destinationX } });
+    assert.equal(settled.moveDirection, 0);
+  }
+  assert.ok(screen.destinationX > rear.destinationX);
+  assert.ok(screen.destinationX - rear.destinationX < 118);
+  const live = { ...incomingBoss, gateEntering: false, combatReady: true, x: 659, lane: 2 };
+  assert.equal(decideAllyIntent({ ...context, unit: medic, enemies: [live] }).targetId, live.id);
+  const baseline = decideAllyIntent({ ...context, unit: guard, incomingBoss: null });
+  for (const override of [{ gateEntering: false }, { hp: 0 }, { combatReady: true },
+    { combatReadyX: NaN }, { kind: "walker" }]) {
+    assert.deepEqual(decideAllyIntent({ ...context, unit: guard, incomingBoss: { ...incomingBoss, ...override } }), baseline);
+  }
+  assert.deepEqual(decideAllyIntent({ ...context, unit: guard, missionType: "assault" }), baseline);
+});
+
 function seededRandom(seed) {
   let state = seed >>> 0;
   return () => {
