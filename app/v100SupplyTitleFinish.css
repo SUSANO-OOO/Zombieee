@@ -108,6 +108,9 @@
   #v100-campaign .v100-start-screen .v100-start-menu .v100-start-primary { min-height: 44px; font-size: 17px; }
   #v100-campaign .v100-command-supply .v100-support-management-card { padding: 6px; gap: 4px 6px; min-height: 160px; }
   #v100-campaign .v100-command-supply .v100-loadout-card-copy h3 { font-size: 16px; }
+  #v100-campaign .v100-command-supply .v100-loadout-card-copy { gap: 2px; }
+  #v100-campaign .v100-command-supply .v100-support-use { padding-top: 2px; }
+  #v100-campaign .v100-command-supply .v100-support-use dd { margin-top: 0; line-height: 1; }
   #v100-campaign .v100-command-garage .v100-vehicle-upgrade-copy { padding: 5px 8px; gap: 3px; }
   #v100-campaign .v100-command-garage .v100-vehicle-upgrade-copy h3 { font-size: 19px; }
 }
