@@ -1435,6 +1435,18 @@
     [
       "    g.banner = `${card.name}、出撃待ち（${g.deployQueue.length}番目）`;",
       "    g.banner = g.deploymentNotice = `${card.name}、出撃待ち（${g.deployQueue.length}番目）`;"
+    ],
+    [
+      "        const actualXDeltaByFighterId = new Map<number, number>();",
+      "        const actualXDeltaByFighterId = new Map<number, number>();\n        const incomingBoss = g.definition.missionConfig.v100StageNumber === 30\n          ? g.fighters.find(enemy => enemy.kind === \"takuya-omega\" && enemy.gateEntering)\n          : null;"
+    ],
+    [
+      "              enemies: intentEnemies,",
+      "              enemies: intentEnemies,\n              incomingBoss,"
+    ],
+    [
+      "              && allyIntent.targetId === null\n              && allyIntent.reason !== \"crawler-under-attack\") {",
+      "              && allyIntent.targetId === null\n              && allyIntent.reason !== \"omega-entry\"\n              && allyIntent.reason !== \"crawler-under-attack\") {"
     ]
   ],
   "app/manualAbilities.js": [

@@ -26,6 +26,9 @@ test('declared ref and leaf import alone restore the complete accepted applicati
  assert(source.includes(declaredGun));
  assert.throws(()=>restorePreBattleCardPanSource(file,source.replace(declaredGun,declaredGun.replace('PwaGunFinishPathsContext','PwaGunFinishPathsContextUnexpected'))),/gun source edit must occur exactly once/);
  for (const [before, after] of [
+  ["const incomingBoss = g.definition.missionConfig.v100StageNumber === 30", "const incomingBoss = true"],
+  ["enemies: intentEnemies,\n              incomingBoss,", "enemies: intentEnemies,\n              incomingBoss: null,"],
+  ['&& allyIntent.reason !== "omega-entry"', '&& allyIntent.reason === "omega-entry"'],
   ['status.state === "unlocking" || status.state === "recovery-needed"', 'status.state === "unlocking"'],
   ['} else if (status.state === "failed") {', '} else if (status.state === "locked") {'],
   ["banner: string;\n  deploymentNotice?: string;\n  bannerTime: number;","banner: string;\n  bannerTime: number;"],
