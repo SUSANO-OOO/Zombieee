@@ -6,7 +6,7 @@ import {GAMEPLAY_PRODUCTION_AUDIO_MANIFEST} from './productionAudio.js';
 import { createCommandRecoveryRuntime, armCommandRecovery, advanceCommandRecovery, commandDeploymentWait, commandRecoveryWorldActionPending } from './commandRecovery.js';
 
 import { v177PaisenPhotoComboJointPose } from './v177PaisenPhotoCombo.js';
-import { campaignClearDelay, campaignWaveReady, campaignWavePrompt, requestCampaignWave } from './wavePacing.js';
+import { campaignClearDelay, campaignWaveReady, campaignWavePrompt, requestCampaignWave, quickGateApproach } from './wavePacing.js';
 import { queueV105FistWave, resolveV105FistWavePaint, advanceV105FistWaves, drawV105FistWaves, v105FistWaveSnapshot, clearV105FistWaves } from './v105PaisenFistWave.js';
 import { startV105AbilityName, drawV105AbilityNames, v105AbilityNameSnapshot, v105AbilityNamePainted, v105EnemyAbilityName, clearV105AbilityNames } from './v105AbilityNames.js';
 import { drawV100StationMud } from "./v100StationMudVfx.js";
@@ -21665,6 +21665,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
             if (centralSeal) enqueueCentralSealIngress(g, mission.units, mission.wave);
             else {
               const firstNewEntryId = g.enemySpawn.nextEntryId;
+              const quickLead = quickGateApproach(g, mission.wave);
               g.enemySpawn = (enqueueEnemyWave as unknown as (runtime: EnemySpawnRuntime, input: { units: string[]; wave: number }) => EnemySpawnRuntime)(g.enemySpawn, { units: mission.units, wave: mission.wave });
               g.enemySpawn.pending = g.enemySpawn.pending.map((entry) => {
                 if (entry.entryId < firstNewEntryId) return entry;
@@ -21674,6 +21675,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                   entryId: entry.entryId,
                   kind: entry.kind,
                   missionType: g.definition.missionType,
+                  quickLead: quickLead && entry.entryId === firstNewEntryId,
                   v100InfectedGate: Boolean(g.definition.missionConfig.v100StageNumber && v100AssaultObjectProfile(g.definition.stageId)),
                 });
                 return {

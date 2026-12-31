@@ -28,6 +28,8 @@ test('declared ref and leaf import alone restore the complete accepted applicati
  for (const [before, after] of [
   ['status.state === "unlocking" || status.state === "recovery-needed"', 'status.state === "unlocking"'],
   ['} else if (status.state === "failed") {', '} else if (status.state === "locked") {'],
+  ["const quickLead = quickGateApproach(g, mission.wave);", "const quickLead = true;"],
+  ["quickLead: quickLead && entry.entryId === firstNewEntryId", "quickLead"],
   ["background={backgroundCacheRef.current[activeBattlefieldVisualId]}", "background={null}"],
   ["kind === departureCrewKind", "kind !== departureCrewKind"],
   ["productionMixer.play(options.hurtVoiceCueId ?? voice.cueId", "productionMixer.play(voice.cueId"],
