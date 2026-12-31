@@ -1415,3 +1415,23 @@ test('legacy aggregate manual burst keeps its original throttle, polyphony and t
     assert.equal(h.scope.g.fighters[0].hp,10000-MANUAL_ABILITY_REGISTRY.gunner.impactDamage*5);
   }finally{await h.mixer.dispose();}
 });
+
+test("Babayaga's normal and manual shots have a stronger body and respect the caller's level", async () => {
+  const context = new FakeAudioContext();
+  const mixer = createAudioMixer({
+    manifest: V100_AUDIO_MANIFEST,
+    contextFactory: () => context,
+    fetcher: async () => ({ok: true, status: 200, arrayBuffer: async () => new Uint8Array([1]).buffer}),
+    enableAcknowledgementTone: false,
+  });
+  await mixer.unlock();
+  for (const id of ["weapon-suppressed-pistol", "ability-babayaga-appraise-shot"]) {
+    const handle = await mixer.play(id, {volume: 0.5});
+    const voice = mixer.activeVoices.get(handle.id);
+    const level = V100_AUDIO_MANIFEST.assetById[id].gain * 0.5;
+    assert.equal(voice.source.playbackRate.value, 0.9);
+    assert.deepEqual(voice.gain.gain.events.map(event => event.value), [level * 1.5, level * 1.85, level * 1.5]);
+    assert.equal(voice.gain.gain.events[1].at, context.currentTime + 0.045);
+  }
+  await mixer.dispose();
+});

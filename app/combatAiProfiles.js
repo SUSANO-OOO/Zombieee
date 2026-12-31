@@ -419,7 +419,9 @@ export function retainedTargetDuringRetarget({
     && candidate.id !== currentTargetId
     && candidate.attackEligible !== false
     && (
-      candidate.inContact === true
+      candidate.strikingSelf === true
+      || candidate.strikingAlly === true
+      || candidate.inContact === true
       || candidate.attackingCrawler === true
       || candidate.threatensBase === true
     ));

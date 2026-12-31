@@ -1,13 +1,20 @@
 // The clock is battle-local. It never advances the world clock, resources or
 // cooldowns, and resets when the event, definition or battle time changes.
 const clearWindows = new WeakMap();
-const infectionStates = new Set(['dying', 'ally-corpse', 'infection-warning', 'generic-zombie']);
-const infectionPending = game => (game.corpses ?? []).some(corpse => corpse.side === 'human'
-  && !corpse.prevented && infectionStates.has(corpse.state));
+// Downed allies keep their burn / infection timer during the next wave.
+// Once they rise, they join the same live-enemy check as any other foe.
 const enemyPending = game => game.enemySpawn.pending.length > 0
   || game.fighters.some(fighter => fighter.side === 'zombie' && fighter.hp > 0);
-const deployed = game => !(game.deployQueue?.length)
-  && game.fighters.filter(fighter => fighter.side === 'human' && fighter.hp > 0 && fighter.combatReady).length >= 3;
+// An active fighter can carry momentum into the next wave. Even after an
+// airstrike with nobody deployed, offer a short, skippable regroup.
+const deployed = game => game.fighters.some(fighter =>
+  fighter.side === 'human' && fighter.hp > 0 && fighter.combatReady);
+const regroupSeconds = 3;
+export function campaignClearDelay(mission) {
+  if (Number.isFinite(mission?.clearDelaySeconds)) return Math.min(1, Math.max(0, mission.clearDelaySeconds));
+  if (mission?.waitForPriorWaveClear && Number.isFinite(mission.advanceOnClearAfter)) return 1;
+  return null;
+}
 
 function objectiveReady(game, mission) {
   if (Number.isFinite(mission?.requiredPowerCount)
@@ -21,33 +28,33 @@ function objectiveReady(game, mission) {
 
 export function campaignWaveReady(game, mission) {
   if (!objectiveReady(game, mission)) return false;
-  if (!Number.isFinite(mission.clearDelaySeconds)) return true;
-  const delay = Math.max(0, mission.clearDelaySeconds);
+  const delay = campaignClearDelay(mission);
+  if (delay === null) return true;
+  // For authored boss preludes this is an opportunity to advance early.
+  // At the original cue the timeline still enforces its own prior-wave gate.
+  if (Number.isFinite(mission.advanceOnClearAfter) && game.time >= mission.advanceOnClearAfter) return true;
   const previous = clearWindows.get(game);
   const sameEvent = previous?.definition === game.definition
     && previous?.index === game.eventIndex && game.time >= previous.time;
-  const occupied = enemyPending(game) || infectionPending(game)
+  const occupied = enemyPending(game)
     || game.bossDefeatPending === true || game.bannerTime > 0;
   const since = occupied ? null : sameEvent && previous.since !== null ? previous.since : game.time;
   const requested = sameEvent && !occupied && previous.requested;
   clearWindows.set(game, { definition: game.definition, index: game.eventIndex, time: game.time, since, requested });
-  // A single airstrike clearing the opening field does not mean the player
-  // has deployed the frontline. Keep that preparation time unless the force
-  // is already present or the player explicitly asks for the next contact.
   return since !== null && game.time - since >= delay
-    && (game.time >= mission.at || deployed(game) || requested === true);
+    && (game.time >= mission.at || deployed(game) || requested || game.time - since >= regroupSeconds);
 }
 
 export function campaignWavePrompt(game) {
   const mission = game.definition.timeline?.[game.eventIndex];
-  if (!Number.isFinite(mission?.clearDelaySeconds) || !objectiveReady(game, mission) || enemyPending(game)) return null;
-  if (infectionPending(game)) return { label: '感染源を処理', canAdvance: false };
+  const delay = campaignClearDelay(mission);
+  if (delay === null || !objectiveReady(game, mission) || enemyPending(game)) return null;
   const state = clearWindows.get(game);
   if (!state || state.index !== game.eventIndex || state.definition !== game.definition
     || state.since === null || game.time < state.time) return null;
-  const remaining = Math.max(0, Math.ceil(mission.clearDelaySeconds - (game.time - state.since)));
+  const remaining = Math.max(0, Math.ceil(delay - (game.time - state.since)));
   if (remaining) return { label: `次波まで${remaining}秒`, canAdvance: false };
-  return { label: `準備 ${Math.max(0, Math.ceil(mission.at - game.time))}秒`, canAdvance: true };
+  return { label: `準備 ${Math.max(0, Math.ceil(Math.min(mission.at, state.since + regroupSeconds) - game.time))}秒`, canAdvance: true };
 }
 
 export function requestCampaignWave(game) {
@@ -63,6 +70,6 @@ export function withClearDrivenAssaultWaves(timeline, missionType) {
     ...event,
     // Keep authored times as reference data, but do not make an empty field
     // wait for that timestamp. A living/queued previous wave always wins.
-    clearDelaySeconds: 2.5,
+    clearDelaySeconds: 1,
   })));
 }

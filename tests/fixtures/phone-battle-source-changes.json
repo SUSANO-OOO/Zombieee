@@ -1307,6 +1307,46 @@
     [
       "      active = false;\n      suspendFrames();\n      v100ImageSampler.clear();",
       "      active = false;\n      surface?.removeEventListener(\"contextlost\", onContextLost);\n      surface?.removeEventListener(\"contextrestored\", onContextRestored);\n      suspendFrames();\n      v100ImageSampler.clear();"
+    ],
+    [
+      "import { v177PaisenPhotoComboJointPose } from './v177PaisenPhotoCombo.js';\nimport { campaignWaveReady, campaignWavePrompt, requestCampaignWave } from './wavePacing.js';\nimport { queueV105FistWave, resolveV105FistWavePaint, advanceV105FistWaves, drawV105FistWaves, v105FistWaveSnapshot, clearV105FistWaves } from './v105PaisenFistWave.js';",
+      "import { v177PaisenPhotoComboJointPose } from './v177PaisenPhotoCombo.js';\nimport { campaignClearDelay, campaignWaveReady, campaignWavePrompt, requestCampaignWave } from './wavePacing.js';\nimport { queueV105FistWave, resolveV105FistWavePaint, advanceV105FistWaves, drawV105FistWaves, v105FistWaveSnapshot, clearV105FistWaves } from './v105PaisenFistWave.js';"
+    ],
+    [
+      "  crawlerDefenseTargetId?: number | null;\n  retargetIn: number;",
+      "  crawlerDefenseTargetId?: number | null;\n  recentStrike?: { victimId: number; time: number };\n  retargetIn: number;"
+    ],
+    [
+      "  }\n  recordUnitDamageTaken(g, target.kind, Math.max(0, targetHpBefore) - Math.max(0, target.hp));",
+      "  }\n  if (attacker?.side === \"zombie\" && (target.hp < targetHpBefore || redirectedDamage > 0)) {\n    attacker.recentStrike = { victimId: target.id, time: g.time };\n  }\n  recordUnitDamageTaken(g, target.kind, Math.max(0, targetHpBefore) - Math.max(0, target.hp));"
+    ],
+    [
+      "    targetId: null, targetObjectId: null, retargetIn: 0, nextLaneDecisionAt: 0, bodyRadius: bodyRadiusFor(kind), laneSpeed, spawnGrace: .95,\n    combatReady: !runOutFromCrawler, gateEntering: runOutFromCrawler, entryDirection: 1, spawnPortalId: runOutFromCrawler ? \"crawler-door\" : null, entryStepDistance: 0, gateEntrySpeed: Math.max(54, card.speed * 3.2), combatReadyX: deployment.combatReadyX,\n    combatReadyY: deployment.combatReadyY,",
+      "    targetId: null, targetObjectId: null, retargetIn: 0, nextLaneDecisionAt: 0, bodyRadius: bodyRadiusFor(kind), laneSpeed, spawnGrace: .95,\n    combatReady: !runOutFromCrawler, gateEntering: runOutFromCrawler, entryDirection: 1, spawnPortalId: runOutFromCrawler ? \"crawler-door\" : null, entryStepDistance: 0, gateEntrySpeed: Math.max(70, card.speed * 4), combatReadyX: deployment.combatReadyX,\n    combatReadyY: deployment.combatReadyY,"
+    ],
+    [
+      "            }\n            const clearDriven = Number.isFinite(mission.clearDelaySeconds);\n            if (!campaignWaveReady(g, mission)) break;",
+      "            }\n            const clearDriven = campaignClearDelay(mission) !== null;\n            if (!campaignWaveReady(g, mission)) break;"
+    ],
+    [
+      "            ? stationHumanMoveSpeed({\n              baseSpeed: f.speed * mayoFeralMultiplier * manualMovementMultiplier,\n              slowMultiplier: f.slowMultiplier ?? 1,",
+      "            ? stationHumanMoveSpeed({\n              baseSpeed: f.speed * 1.32 * mayoFeralMultiplier * manualMovementMultiplier,\n              slowMultiplier: f.slowMultiplier ?? 1,"
+    ],
+    [
+      "            ? stationHumanMoveSpeed({\n              baseSpeed: f.laneSpeed * mayoFeralMultiplier * manualMovementMultiplier,\n              slowMultiplier: f.slowMultiplier ?? 1,",
+      "            ? stationHumanMoveSpeed({\n              baseSpeed: f.laneSpeed * 1.25 * mayoFeralMultiplier * manualMovementMultiplier,\n              slowMultiplier: f.slowMultiplier ?? 1,"
+    ],
+    [
+      "            const allyTargetCandidates = tacticalEnemies.map((enemy) => {\n              const blockingCrawlerRouteObject = selectBlockingContainer({",
+      "            const allyTargetCandidates = tacticalEnemies.map((enemy) => {\n              const strike = enemy.recentStrike;\n              const victim = strike && g.time - strike.time <= 2\n                ? fighterById.get(strike.victimId) : undefined;\n              const blockingCrawlerRouteObject = selectBlockingContainer({"
+    ],
+    [
+      "                attackingCrawler,\n                crawlerDefenseCapacity: crawlerDefenseResponderCapacity({ enemyKind: enemy.kind }),",
+      "                attackingCrawler,\n                strikingSelf: victim === f,\n                strikingAlly: Boolean(victim && victim.hp > 0 && fighterDistance(f, victim) <= 160),\n                crawlerDefenseCapacity: crawlerDefenseResponderCapacity({ enemyKind: enemy.kind }),"
+    ],
+    [
+      "                currentLane: f.lane,\n                destinationLane: (f.navigationRecovery.recoveryLane ?? f.anchorLane ?? f.lane) as Lane,\n                laneCenters: activeLaneCenters,",
+      "                currentLane: f.lane,\n                destinationLane: (f.navigationRecovery.recoveryLane ?? allyIntent?.destinationLane ?? f.anchorLane ?? f.lane) as Lane,\n                laneCenters: activeLaneCenters,"
     ]
   ],
   "app/manualAbilities.js": [

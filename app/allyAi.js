@@ -232,13 +232,15 @@ function selectEnemy({
     const local = sameLane && distance <= localThreatRadius;
     const claimed = claimCount(claims, enemy.id);
     const isPrevious = previousIntent?.targetId === enemy.id;
+    const retaliation = enemy.strikingSelf === true;
+    const coveringFire = enemy.strikingAlly === true && attackable;
     const hardEngagement = contact || blocksPath || attackable;
     const emergencyCapacity = Math.max(1, Math.floor(nonNegative(
       enemy.crawlerDefenseCapacity,
       maxPursuersPerEnemy,
     )));
     const claimAvailable = urgentDefense
-      ? contact || overlapping || isPrevious || claimed < emergencyCapacity
+      ? contact || retaliation || coveringFire || isPrevious || claimed < emergencyCapacity
       : hardEngagement || local || isPrevious || claimed < maxPursuersPerEnemy;
     // The perimeter belongs to the defended position, not to a moving pursuer.
     // Ranged defenders can still fire across it from a legal firing position.
@@ -259,6 +261,8 @@ function selectEnemy({
       attackingCrawler,
       threatensBase,
       urgentDefense,
+      retaliation,
+      coveringFire,
       attackable,
       overlapping,
       contact,
@@ -268,6 +272,8 @@ function selectEnemy({
     });
   }
   candidates.sort((left, right) => Number(right.attackingCrawler) - Number(left.attackingCrawler)
+    || Number(right.retaliation && right.attackable) - Number(left.retaliation && left.attackable)
+    || Number(right.coveringFire) - Number(left.coveringFire)
     || Number(right.urgentDefense) - Number(left.urgentDefense)
     || (left.urgentDefense && right.urgentDefense
       ? left.baseThreatDistance - right.baseThreatDistance
@@ -276,6 +282,7 @@ function selectEnemy({
     || Number(right.contact) - Number(left.contact)
     || Number(right.blocksPath) - Number(left.blocksPath)
     || Number(right.attackable) - Number(left.attackable)
+    || Number(right.retaliation) - Number(left.retaliation)
     || Number(right.local) - Number(left.local)
     || Number(right.isPrevious) - Number(left.isPrevious)
     || right.priority - left.priority
@@ -322,8 +329,10 @@ export function decideAllyIntent({
   ));
   const candidateEnemies = laneTransitioning
     ? currentEnemies.filter((enemy) => {
-      if (urgentEnemies.includes(enemy)) return true;
+      if (urgentEnemies.includes(enemy) || enemy.strikingSelf) return true;
       const { attacker, target } = normalizedCombatants(unit, enemy);
+      if (enemy.strikingAlly && (unit.ranged === false && enemy.lane === unit.lane
+        || canNormalAttackTarget({ attacker, target, hasLineOfSight }))) return true;
       if (previousIntent?.targetId === enemy.id && isMayoBossFlankTarget(attacker, target)) return true;
       return enemy.hitboxOverlapping === true || combatHitboxesOverlap({ left: attacker, right: target });
     })
@@ -339,6 +348,33 @@ export function decideAllyIntent({
     maxPursuersPerEnemy: normalizedClaimLimit,
     hasLineOfSight,
   });
+
+  // A free melee fighter can close on a nearby assailant in the next lane.
+  // Move first. Normal target acquisition still owns the eventual strike.
+  if (!unit.ranged && !selected?.urgentDefense && !selected?.attackable && !selected?.local
+    && !selected?.blocksPath && !selected?.overlapping) {
+    const rescue = currentEnemies.find(enemy =>
+      (enemy.strikingSelf || enemy.strikingAlly)
+      && enemy.combatReady !== false && enemy.targetable !== false
+      && Math.abs(enemy.lane - unit.lane) === 1
+      && Math.abs(enemy.x - unitX) <= 125
+      && Math.hypot(enemy.x - unitX, enemy.y - unit.y) <= 155
+      && (missionType !== "timed-defense" || enemy.x <= defenseLimit)
+      && claimCount(claims, enemy.id) < normalizedClaimLimit);
+    if (rescue) {
+      return resultForDestination({
+        intent: ALLY_AI_INTENTS.INTERCEPT_ENEMY,
+        reachedIntent: ALLY_AI_INTENTS.INTERCEPT_ENEMY,
+        reason: "cover-adjacent-ally",
+        unitX,
+        desiredX: destinationWithinRange({ fromX: unitX, targetX: rescue.x, attackRange: unit.range }),
+        previousIntent,
+        deadband,
+        assignedLane: deploymentLane,
+        destinationLane: rescue.lane,
+      });
+    }
+  }
 
   if (selected) {
     const selectedLane = selected.attackingCrawler && validLane(selected.enemy.assignedLane)
