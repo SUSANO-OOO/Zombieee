@@ -212,13 +212,14 @@ export async function readV100BrowserSave(host = globalThis) {
 export async function persistV100BrowserSave(nextSave, host = globalThis, { expectedRevision = null, ownerId = null } = {}) {
   const incoming = parsedSave(JSON.stringify(nextSave));
   if (!incoming) return result(false, null, "invalid-save");
+  const matchesCheckpoint = (save) => incoming.revision === save.revision
+    && serializeV100Save(incoming) === serializeV100Save(save);
   const write = (confirmPreviousAttempt = false) => transaction(host, (values, saves, gifts) => {
     const state = currentState(values);
     if (!state.ok) return state;
     // A native timeout can arrive after the result was committed. Recognize
     // only the identical save; a different writer still owns its newer state.
-    if (confirmPreviousAttempt && incoming.revision === state.save.revision
-      && serializeV100Save(incoming) === serializeV100Save(state.save)) return result(true, state.save);
+    if (confirmPreviousAttempt && matchesCheckpoint(state.save)) return result(true, state.save);
     if (expectedRevision !== state.save.revision) return result(false, state.save, "stale-writer");
     if (incoming.revision <= state.save.revision) return result(false, state.save, "revision-not-advanced");
     if (popupHeldByOther(values.gift, ownerId)) return result(false, state.save, "popup-owned-by-another-tab");
@@ -231,6 +232,14 @@ export async function persistV100BrowserSave(nextSave, host = globalThis, { expe
   if (!outcome.ok && incoming.flowState?.phase === "result"
     && ["storage-timeout", "transaction-aborted", "AbortError"].includes(outcome.reason)) {
     outcome = await write(true);
+  } else if (!outcome.ok && outcome.reason === "storage-timeout" && incoming.eventCursor?.eventId) {
+    // A dialogue tap can commit even if the completion event arrives too late.
+    // Only acknowledge that exact checkpoint. Never repeat the tap or its rewards.
+    const failure = outcome;
+    outcome = await transaction(host, (values) => {
+      const state = currentState(values);
+      return state.ok && matchesCheckpoint(state.save) ? result(true, state.save) : failure;
+    });
   }
   return mirrorAndNotify(outcome, host);
 }

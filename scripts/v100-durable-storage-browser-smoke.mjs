@@ -13,7 +13,8 @@ const out = path.resolve(process.env.V100_DURABLE_EVIDENCE_DIR ?? "outputs/v100-
 await fs.mkdir(out, { recursive: false });
 const sha = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const bundle = await build({ stdin: { contents: 'export * from "./app/v100CampaignStorage.js"; export {createDefaultV100Save, applyV100SaveMutation, claimV100LegacyGift, serializeV100Save} from "./app/v100Save.js";', resolveDir: process.cwd() }, bundle: true, write: false, format: "iife", globalName: "V100StorageFixture", platform: "browser" });
-const html = `<!doctype html><meta charset="utf-8"><title>Explicit native storage fixture</title><p id="fixture-document">Native V1 storage fixture</p><script>${bundle.outputFiles[0].text}</script>`;
+// Keep the fixture self-contained after its HTTP server is deliberately stopped.
+const html = `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>Explicit native storage fixture</title><p id="fixture-document">Native V1 storage fixture</p><script>${bundle.outputFiles[0].text}</script>`;
 const legacyValue = { ...createDefaultCampaignSave(), campaignStarted: true, caps: 777, settings: { ...createDefaultCampaignSave().settings, bgmEnabled: false, bgmVolume: 0.2 }, autoSkipReadStory: true };
 const legacy = JSON.stringify({ ...legacyValue, integrity: computeCampaignSaveIntegrity(legacyValue) });
 const legacyExport = createCampaignManualExport(legacy);
@@ -131,6 +132,45 @@ try {
           } finally { IDBDatabase.prototype.transaction = originalTransaction; }
           return { interruptedWrites: 3, attempts, notificationLost, persistedWins: 1, caps: reopened.caps };
         } finally { IDBObjectStore.prototype.put = originalPut; }
+      }));
+      await withCase(browser, engine, "ending-page-commit-notification-lost", async page => page.evaluate(async () => {
+        const api = window.V100StorageFixture, check = window.fixtureAssert;
+        const initial = (await api.readV100BrowserSave()).save;
+        const checkpoint = { phase: "ending", eventId: "v100:event:ending", nodeIndex: 33 };
+        const next = api.applyV100SaveMutation(initial, draft => ({ ...draft, campaignStarted: true, playerName: "保存確認",
+          flowState: { ...checkpoint, destination: "ending" }, eventCursor: checkpoint,
+        })).save;
+        const put = IDBObjectStore.prototype.put;
+        let writes = 0;
+        IDBObjectStore.prototype.put = function(value, key) {
+          const request = put.call(this, value, key);
+          if (this.name === "saves" && key === "current") {
+            writes++;
+            if (writes === 1) this.transaction.oncomplete = null;
+            if (writes === 2) {
+              // Lose the notification again, this time without committing.
+              this.transaction.onabort = null;
+              this.transaction.abort();
+            }
+          }
+          return request;
+        };
+        try {
+          const saved = await api.persistV100BrowserSave(next, globalThis, { expectedRevision: initial.revision });
+          check(saved.ok && !saved.changed && saved.mirrorSaved, "the committed ending page was not confirmed");
+          check(localStorage.getItem(api.V100_DATABASE_NAME) === api.serializeV100Save(next), "stale dialogue mirror");
+          const stale = await api.persistV100BrowserSave(next, globalThis, { expectedRevision: initial.revision });
+          check(!stale.ok && stale.reason === "stale-writer" && writes === 1, "a duplicate page was accepted");
+          const later = api.applyV100SaveMutation(next, draft => ({ ...draft,
+            flowState: { ...draft.flowState, nodeIndex: 34 }, eventCursor: { ...draft.eventCursor, nodeIndex: 34 },
+          })).save;
+          const failed = await api.persistV100BrowserSave(later, globalThis, { expectedRevision: next.revision });
+          check(!failed.ok && failed.reason === "storage-timeout" && writes === 2, "uncommitted dialogue advanced");
+          check(localStorage.getItem(api.V100_DATABASE_NAME) === api.serializeV100Save(next), "failed page replaced the mirror");
+          const final = (await api.readV100BrowserSave()).save;
+          check(api.serializeV100Save(final) === api.serializeV100Save(next), "the ending checkpoint changed");
+          return { writes, nodeIndex: final.eventCursor.nodeIndex, revision: final.revision };
+        } finally { IDBObjectStore.prototype.put = put; }
       }));
       await withCase(browser, engine, "concurrent-writers-and-origin-unavailable-reload", async (page, context, fixture) => {
         const original = await page.evaluate(async () => (await window.V100StorageFixture.readV100BrowserSave()).save);
