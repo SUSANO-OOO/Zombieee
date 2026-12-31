@@ -67,7 +67,7 @@ import {
   queueBattleBark,
   queueScriptedBattleBarkCue,
 } from "./battleBarks.js";
-import { decideAllyIntent } from "./allyAi.js";
+import { allyCoverReason, decideAllyIntent } from "./allyAi.js";
 import {
   advanceNavigationRecovery,
   allyAiProfileFor,
@@ -23282,9 +23282,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
             const stagingForAssignedLane = f.x <= MUSTER_X + 12 && returningToAssignedLane;
             const tacticalEnemies = enemies;
             const allyTargetCandidates = tacticalEnemies.map((enemy) => {
-              const strike = enemy.recentStrike;
-              const victim = strike && g.time - strike.time <= 2
-                ? fighterById.get(strike.victimId) : undefined;
+              const cover = allyCoverReason(f, enemy, fighterById, g.time);
               const blockingCrawlerRouteObject = selectBlockingContainer({
                 enemyX: enemy.x,
                 enemyY: enemy.y,
@@ -23314,8 +23312,8 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 bodyRadius: enemy.bodyRadius,
                 verticalDistance: Math.abs(f.y - enemy.y),
                 attackingCrawler,
-                strikingSelf: victim === f,
-                strikingAlly: Boolean(victim && victim.hp > 0 && fighterDistance(f, victim) <= 160),
+                strikingSelf: cover === "self",
+                strikingAlly: cover === "ally",
                 crawlerDefenseCapacity: crawlerDefenseResponderCapacity({ enemyKind: enemy.kind }),
                 inContact: fighterDistance(f, enemy) <= f.bodyRadius + enemy.bodyRadius,
                 attackEligible: canAcquireCombatTarget({

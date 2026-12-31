@@ -451,7 +451,11 @@ test("keeps the battlefield centered in the visual viewport while routing across
   assert.doesNotMatch(game, /ctx\.arc\(BASE_X, y, 16/);
   assert.match(game, /anchorLane: Lane \| null/);
   assert.match(game, /targetId: number \| null/);
-  assert.match(game, /import \{ decideAllyIntent \} from "\.\/allyAi\.js"/);
+  assert.match(game, /import \{ allyCoverReason, decideAllyIntent \} from "\.\/allyAi\.js"/);
+  const coverWiring = /const cover = allyCoverReason\(f, enemy, fighterById, g\.time\);[^]*?strikingSelf: cover === "self",\s+strikingAlly: cover === "ally",/;
+  assert.match(game, coverWiring);
+  assert.doesNotMatch(game.replace('strikingAlly: cover === "ally"', "strikingAlly: false"), coverWiring);
+  assert.doesNotMatch(game.replace('strikingSelf: cover === "self"', "strikingSelf: false"), coverWiring);
   assert.match(game, /decideAllyIntent\(\{/);
   assert.match(game, /targetClaims/);
   assert.match(game, /interceptorTargetScore/);

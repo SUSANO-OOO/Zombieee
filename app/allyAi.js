@@ -3,6 +3,7 @@ import {
   canNormalAttackTarget,
   combatHitboxesOverlap,
   isMayoBossFlankTarget,
+  normalAttackReach,
 } from "./combatLifecycle.js";
 
 export const ALLY_AI_INTENTS = Object.freeze({
@@ -290,6 +291,27 @@ function selectEnemy({
     || left.distance - right.distance
     || String(left.enemy.id).localeCompare(String(right.enemy.id)));
   return candidates[0] ?? null;
+}
+
+// Numeric wind-up targets have already passed the battle loop's reach,
+// stun and line-of-sight checks. A route choice alone is not an attack.
+export function allyCoverReason(unit, enemy, livingById, now) {
+  const windupId = enemy.attackWindupTargetId;
+  const windup = typeof windupId === "number" && windupId === enemy.targetId
+    ? livingById.get(windupId) : null;
+  const strike = enemy.recentStrike;
+  const age = strike ? now - strike.time : Infinity;
+  const victim = age >= 0 && age <= 2 ? livingById.get(strike.victimId) : null;
+  if (windup?.id === unit.id || victim?.id === unit.id) return "self";
+  if ((windup && windup.hp > 0 && Math.hypot(unit.x - windup.x, unit.y - windup.y) <= 160)
+    || (victim && victim.hp > 0 && Math.hypot(unit.x - victim.x, unit.y - victim.y) <= 160)) return "ally";
+
+  // Don't turn around mid-rescue on a lethal hit. Only the fighter already
+  // closing in can finish the last step, still subject to normal attack rules.
+  if (age >= 0 && age <= .8 && (!victim || victim.hp <= 0)
+    && unit.targetId === enemy.id && unit.lane === enemy.lane && unit.range <= 64
+    && Math.hypot(unit.x - enemy.x, unit.y - enemy.y) <= normalAttackReach(unit, enemy) + 24) return "ally";
+  return null;
 }
 
 export function decideAllyIntent({

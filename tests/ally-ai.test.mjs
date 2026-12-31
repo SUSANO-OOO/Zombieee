@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   ALLY_AI_INTENTS,
+  allyCoverReason,
   decideAllyIntent,
   destinationWithinRange,
   mayoBossFlankLane,
@@ -957,4 +958,60 @@ test("an idle melee ally changes lanes to help before striking, and leaves a dis
   assert.equal(decideAllyIntent({ unit: arrived, enemies: [enemy], laneTransitioning: true }).targetId, 2);
   assert.equal(decideAllyIntent({ unit, enemies: [{ ...enemy, x: 600 }] }).destinationLane, 0);
   assert.equal(decideAllyIntent({ unit, enemies: [{ ...enemy, strikingAlly: false }] }).destinationLane, 0);
+});
+
+// The game validates numeric wind-up targets against current reach and sight
+// before the AI pass. String targets are objectives, not squad members.
+test("cover starts on a committed enemy swing, without chasing a mere target lock", () => {
+  const unit = { id: 1, kind: "babayaga", x: 650, y: 285, lane: 1, range: 155, ranged: true };
+  const ally = { id: 8, hp: 42, x: 675, y: 243 };
+  const enemy = { id: 30, x: 710, y: 243, lane: 0, hp: 122, targetId: 8, attackWindupTargetId: 8 };
+  const living = new Map([[unit.id, { ...unit, hp: 78 }], [ally.id, ally]]);
+  const signal = change => allyCoverReason(unit, { ...enemy, ...change }, living, 68);
+  assert.equal(signal({}), "ally");
+  assert.equal(signal({ attackWindupTargetId: null }), null);
+  assert.equal(signal({ attackWindupTargetId: "enemy-base" }), null);
+  assert.equal(signal({ attackWindupTargetId: 1, targetId: 1 }), "self");
+  assert.equal(signal({ attackWindupTargetId: 1 }), null);
+  const threat = { ...enemy, strikingAlly: signal({}) === "ally" };
+  const input = { unit, enemies: [{ id: 19, hp: 10, x: 750, y: 285, lane: 1 }, threat],
+    previousIntent: { targetId: 19 }, hasLineOfSight: true };
+  assert.equal(decideAllyIntent(input).targetId, 30);
+  assert.equal(decideAllyIntent({ ...input, hasLineOfSight: false }).targetId, null);
+  ally.x = 900;
+  assert.equal(signal({}), null);
+});
+
+test("S05: a melee rescuer takes the last step after losing Babayaga, then releases the lane", () => {
+  const unit = { id: 1, kind: "kumaverson", x: 726, y: 295, lane: 1, assignedLane: 2,
+    range: 31, bodyRadius: 16, hp: 25, ranged: false, targetId: 30 };
+  const enemy = { id: 30, kind: "crusher", x: 675, y: 267, lane: 1, bodyRadius: 16, hp: 122,
+    recentStrike: { time: 69.55, victimId: 8 } };
+  const living = new Map([[unit.id, unit]]);
+  function choose(fighter, threat, time) {
+    const cover = allyCoverReason(fighter, threat, living, time);
+    return decideAllyIntent({ unit: fighter, assignedLane: 2, laneTransitioning: true,
+      previousIntent: { targetId: fighter.targetId }, objective: { x: 800 },
+      enemies: [{ ...threat, strikingAlly: cover === "ally" }], hasLineOfSight: true });
+  }
+  const response = choose(unit, enemy, 69.65);
+  assert.equal(response.targetId, 30);
+  assert.equal(response.attackable, false);
+  assert.equal(response.moveDirection, -1);
+  assert.equal(response.destinationLane, 1);
+  const arrived = { ...unit, x: 710, y: 285 };
+  assert.equal(choose(arrived, enemy, 69.95).attackable, true);
+  for (const intent of [
+    choose(unit, enemy, 70.6),
+    choose(unit, { ...enemy, hp: 0 }, 69.65),
+    choose(unit, { ...enemy, lane: 0 }, 69.65),
+    choose(unit, { ...enemy, x: 600 }, 69.65),
+    choose({ ...unit, targetId: null }, enemy, 69.65),
+  ]) {
+    assert.equal(intent.targetId, null);
+    assert.equal(intent.destinationLane, 2);
+  }
+  living.set(8, { id: 8, x: 646, y: 285, hp: 7 });
+  assert.equal(choose(unit, enemy, 71.4).targetId, 30);
+  assert.equal(choose(unit, enemy, 71.6).targetId, null);
 });

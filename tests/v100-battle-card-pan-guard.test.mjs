@@ -38,3 +38,60 @@ test('declared ref and leaf import alone restore the complete accepted applicati
  }
  assert.notEqual(restorePreBattleCardPanSource(file,source.replace('"use client";','"changed runtime contract";')),base,'an unrelated source edit must not be hidden by declared UI/audio restoration');
 });
+
+function deckTapTrial({ phone = true, pan = true, cancel = false, drag = false, multi = false,
+  delay = 150, duration = 70, slide = 0, blocked = false, covered = false, locked = false,
+  changed = false, cancelable = true, removed = false, earlyCleanup = false } = {}) {
+  const pane = new Pane();
+  pane.phone = phone;
+  const clicks = [];
+  const card = {
+    getAttribute: () => String(blocked),
+    click: () => clicks.push("scout"),
+    contains: other => other === card,
+  };
+  pane.closest = selector => selector === 'button.v100-deploy-card' ? card : (phone ? pane : null);
+  pane.contains = other => other === card && !removed;
+  pane.ownerDocument = { elementFromPoint: () => covered ? null : card };
+  const close = bindV100BattleCardPanGuard(pane);
+  const fire = (type, timeStamp, x, identifier = 1, fingers = 1) => {
+    const e = new Event(type, { cancelable });
+    const finger = { clientX: x, clientY: 100, identifier };
+    const touches = type === 'touchend' ? [] : Array(fingers).fill(finger);
+    Object.defineProperties(e, { touches: {value:touches}, changedTouches: {value:[finger]}, timeStamp: {value:timeStamp} });
+    pane.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  if (pan) {
+    fire("touchstart", 0, 200);
+    fire("touchmove", 110, 70);
+    pane.scrollLeft = 130;
+    assert.equal(fire("touchend", 180, 70), false);
+    assert.deepEqual(clicks, []);
+  }
+  const t = 180 + delay;
+  fire("touchstart", t, 100);
+  if (cancel) fire("touchcancel", t + 2, 100);
+  if (multi) fire("touchmove", t + 4, 100, 1, 2);
+  if (drag) fire("touchmove", t + 5, 90);
+  if (earlyCleanup) close();
+  pane.scrollLeft += slide;
+  if (locked) blocked = true;
+  const consumed = fire("touchend", t + duration, 101, changed ? 2 : 1);
+  close();
+  return { consumed, clicks };
+}
+
+test("a short settled tap after a pan issues just the original deployment button click", () => {
+  assert.deepEqual(deckTapTrial(), { consumed: true, clicks: ["scout"] });
+});
+
+test("scrolling, ordinary taps and interrupted or unavailable cards never synthesize a deployment", () => {
+  for (const options of [
+    {pan:false}, {phone:false}, {cancel:true}, {drag:true}, {multi:true}, {delay:500}, {duration:400},
+    {slide:10}, {blocked:true}, {covered:true}, {locked:true}, {changed:true}, {cancelable:false},
+    {removed:true}, {earlyCleanup:true},
+  ]) {
+    assert.deepEqual(deckTapTrial(options), { consumed: false, clicks: [] }, JSON.stringify(options));
+  }
+});
