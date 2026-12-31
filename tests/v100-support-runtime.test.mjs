@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createDefaultV100Save } from "../app/v100Save.js";
+import { v100SupportPurposeFor } from "../app/v100UnitPresentation.js";
+import { advanceAllyLifecycle, igniteAllyCorpsesInFire } from "../app/combatLifecycle.js";
 import { V100_SUPPORTS, V100_STAGE_IDS } from "../app/v100Registry.js";
 import { v100ProductionSessionFor, v100SupportSupplyFor } from "../app/v100BattleAdapter.js";
 import {
@@ -81,6 +83,23 @@ test("the persisted middle support id is an ordinary blocking drum with no blast
   assert.equal(destroyed.detonationRequested, false);
   assert.equal(destroyed.supply.phase, "destroying");
   assert.equal(destroyed.supply.v100SupportId, "support-explosive-drum");
+});
+
+test("the fire drum's tap instruction matches its effect on nearby fallen allies", () => {
+  let drum = placement("support-incendiary-drum").supplies[0];
+  assert.equal(requestDrumDetonation(drum).ok, false);
+  drum = advanceBattlefieldSupply(advanceBattlefieldSupply(drum, 10), 10);
+  const tap = requestDrumDetonation(drum);
+  assert.equal(tap.ok, true);
+  const { areaEffects } = resolveDrumDetonation({ supply: tap.supply, fighters: [], nextAreaEffectId: 30 });
+  const near = { id: 1, side: "human", state: "infection-warning", x: drum.x, y: drum.y, infectionRemaining: 2 };
+  const far = { ...near, id: 2, x: drum.x + 400 };
+  const hit = igniteAllyCorpsesInFire({ lifecycles: [near, far], fireAreas: areaEffects });
+  assert.deepEqual(hit.ignitedIds, [near.id]);
+  assert.equal(advanceAllyLifecycle(hit.lifecycles[0], 3).infectionPrevented, true);
+  assert.deepEqual(hit.lifecycles[1], far);
+  assert.match(v100SupportPurposeFor("support-incendiary-drum"), /タップ.*起爆.*転化/);
+  assert.doesNotMatch(v100SupportPurposeFor("support-explosive-drum"), /起爆|転化/);
 });
 
 test("the fire drum still detonates once and burns enemies without harming allies", () => {

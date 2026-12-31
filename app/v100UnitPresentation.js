@@ -103,6 +103,6 @@ export function v100UnitPresentation(save, unitId, { targetLevel = null } = {}) 
 
 export function v100SupportPurposeFor(supportId) {
   if (supportId === "support-healing") return "傷ついた仲間のHPを回復する。";
-  if (supportId === "support-incendiary-drum") return "爆発したあとも炎が残り、近くの敵を焼く。";
+  if (supportId === "support-incendiary-drum") return "設置後にタップで起爆。残った炎で敵を焼き、倒れた味方の転化を防ぐ。";
   return "ドラム缶を置いて敵の進路をふさぐ。";
 }
