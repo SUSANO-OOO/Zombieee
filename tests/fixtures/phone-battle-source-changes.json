@@ -1363,6 +1363,34 @@
     [
       "                strikingSelf: victim === f,\n                strikingAlly: Boolean(victim && victim.hp > 0 && fighterDistance(f, victim) <= 160),",
       "                strikingSelf: cover === \"self\",\n                strikingAlly: cover === \"ally\","
+    ],
+    [
+      "",
+      "import { ASSAULT_ORDER, assaultOrderView, issueAssaultOrder, assaultDamage } from './assaultOrder.js';\n"
+    ],
+    [
+      "type Game = {\n  v100TwinSpawnCount?: number;",
+      "type Game = {\n  assaultUntil?: number;\n  v100TwinSpawnCount?: number;"
+    ],
+    [
+      "type Hud = {\n  wavePrompt?: { label: string; canAdvance: boolean } | null;",
+      "type Hud = {\n  assaultOrder?: ReturnType<typeof assaultOrderView>;\n  wavePrompt?: { label: string; canAdvance: boolean } | null;"
+    ],
+    [
+      "\n  const deployHuman = useCallback((kind: UnitKind) => {",
+      "\n  const orderAssault = useCallback(() => {\n    const g = gameRef.current;\n    if (externalBattleMode !== \"campaign\" || rejectBattleSaveBoundary(\"assault:save-pending\")\n      || !issueAssaultOrder(g)) return;\n    g.banner = `一斉攻撃！ 拠点ダメージ${ASSAULT_ORDER.multiplier}倍・${ASSAULT_ORDER.seconds}秒`;\n    g.bannerTime = 1.4;\n    playUiOperationCue(\"deploy\", \"assault:push\");\n  }, [externalBattleMode, playUiOperationCue, rejectBattleSaveBoundary]);\n\n  const deployHuman = useCallback((kind: UnitKind) => {"
+    ],
+    [
+      "                const roleEffect = roleEffectForAction({ unitKind: f.kind, action: \"structure\", targetKind: \"infected-base\" }) as RoleEffect | null;\n                const structureDamage = f.kind === \"brute\"\n                  ? resolveTataraStrikeDamage(f.damage, { targetType: \"infected-base\" })\n                  : f.damage * structureDamageMultiplier(f.kind);\n                const structureWeaponEvents = weaponDamageEventsFor(f.kind, structureDamage);",
+      "                const roleEffect = roleEffectForAction({ unitKind: f.kind, action: \"structure\", targetKind: \"infected-base\" }) as RoleEffect | null;\n                const structureDamage = assaultDamage(g, f.kind === \"brute\"\n                  ? resolveTataraStrikeDamage(f.damage, { targetType: \"infected-base\" })\n                  : f.damage * structureDamageMultiplier(f.kind));\n                const structureWeaponEvents = weaponDamageEventsFor(f.kind, structureDamage);"
+    ],
+    [
+      "          wavePrompt: campaignWavePrompt(g),\n          missionType: g.definition.missionType, energy: Math.floor(g.energy), supportGauge: Math.floor(g.supportGauge), scrap: g.scrap, kills: g.kills,",
+      "          wavePrompt: campaignWavePrompt(g),\n          assaultOrder: externalBattleMode === \"campaign\" ? assaultOrderView(g) : null,\n          missionType: g.definition.missionType, energy: Math.floor(g.energy), supportGauge: Math.floor(g.supportGauge), scrap: g.scrap, kills: g.kills,"
+    ],
+    [
+      "                }}><small>{hud.wavePrompt.label}</small><strong>次の波へ</strong><em>第{hud.wave + 1}波</em></button>\n                : <div className=\"phase-block\"><small>戦況</small><strong>{hud.wavePrompt?.label ?? phaseName}</strong><em>第{hud.wave}波</em></div>}",
+      "                }}><small>{hud.wavePrompt.label}</small><strong>次の波へ</strong><em>第{hud.wave + 1}波</em></button>\n                : hud.assaultOrder ? <button type=\"button\" className=\"phase-block assault-order\"\n                    data-active={hud.assaultOrder.seconds > 0}\n                    disabled={!!commonBattleActionBlockReason || !hud.assaultOrder.ready}\n                    onClick={orderAssault}\n                    aria-label={hud.assaultOrder.seconds > 0\n                      ? `一斉攻撃中、残り${hud.assaultOrder.seconds}秒`\n                      : `一斉攻撃、指揮${ASSAULT_ORDER.cost}で${ASSAULT_ORDER.seconds}秒間、通常攻撃の拠点ダメージ${ASSAULT_ORDER.multiplier}倍`}>\n                    <small>{hud.assaultOrder.seconds > 0 ? `残り${hud.assaultOrder.seconds}秒` : `指揮${ASSAULT_ORDER.cost}`}</small>\n                    <strong>{hud.assaultOrder.seconds > 0 ? `拠点×${ASSAULT_ORDER.multiplier}` : \"一斉攻撃\"}</strong>\n                    <em>第{hud.wave}波</em>\n                  </button>\n                : <div className=\"phase-block\"><small>戦況</small><strong>{hud.wavePrompt?.label ?? phaseName}</strong><em>第{hud.wave}波</em></div>}"
     ]
   ],
   "app/manualAbilities.js": [
