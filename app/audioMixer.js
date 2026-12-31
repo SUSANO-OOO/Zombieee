@@ -33,6 +33,43 @@ function shotProfile(cueId) {
   }
 }
 
+// A single, quiet early reflection from the recording, with no feedback.
+// Both paths feed the same envelope, pan, ducking bus and stop controls.
+function connectGunshot(context, source, gain, cueId) {
+  if (!context.createBiquadFilter || !context.createDelay) return null;
+  const suppressed = cueId === "weapon-suppressed-pistol" || cueId === "ability-babayaga-appraise-shot";
+  const burst = cueId === "weapon-smg" || cueId === "weapon-gunner" || cueId === "ability-gunner-suppression-muzzle";
+  const nodes = [];
+  try {
+    const body = context.createBiquadFilter();
+    nodes.push(body);
+    body.type = "peaking";
+    body.frequency.value = 310;
+    body.Q.value = 0.8;
+    body.gain.value = suppressed ? 5.5 : 3;
+    const delay = context.createDelay(0.06);
+    nodes.push(delay);
+    delay.delayTime.value = burst ? 0.022 : 0.032;
+    const room = context.createBiquadFilter();
+    nodes.push(room);
+    room.type = "lowpass";
+    room.frequency.value = 1550;
+    const send = context.createGain();
+    nodes.push(send);
+    send.gain.value = burst ? 0.14 : suppressed ? 0.26 : 0.22;
+    body.connect(gain);
+    body.connect(delay);
+    delay.connect(room);
+    room.connect(send);
+    send.connect(gain);
+    source.connect(body);
+    return nodes;
+  } catch {
+    nodes.forEach(safeDisconnect);
+    return null;
+  }
+}
+
 function ordinaryCombatGainDuring(asset, options, priority) {
   const category = asset.category;
   if (category === "bgm" || category === "ambience") return 1;
@@ -1290,6 +1327,7 @@ export class AudioMixer {
     this.activeVoices.delete(voice.id);
     this.#syncCombatDucking();
     safeDisconnect(voice.source);
+    voice.gunshotNodes?.forEach(safeDisconnect);
     safeDisconnect(voice.gain);
     safeDisconnect(voice.panner);
     if (this.sceneState.bgm?.id === voice.id) this.sceneState.bgm = null;
@@ -1363,7 +1401,8 @@ export class AudioMixer {
     const ordinaryCombatGain = ordinaryCombatGainDuring(asset, options, priority);
     const combatForeground = ordinaryCombatGain < 1;
     const destination = (!combatForeground && this.ordinaryCombatBuses[asset.category]) || this.buses[asset.category];
-    source.connect(gain);
+    const gunshotNodes = shot || cueId === "weapon-smg" ? connectGunshot(context, source, gain, cueId) : null;
+    if (!gunshotNodes) source.connect(gain);
     if (panner) {
       setParamValue(panner.pan, clamp(options.pan ?? 0, -1, 1), now);
       gain.connect(panner);
@@ -1383,6 +1422,7 @@ export class AudioMixer {
       instanceKey,
       dedupeKey: options.dedupeKey ?? null,
       source,
+      gunshotNodes,
       gain,
       panner,
       volume,

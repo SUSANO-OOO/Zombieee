@@ -9,6 +9,7 @@ import {
   mayoBossFlankLane,
 } from "../app/allyAi.js";
 import { createBattleDefinition } from "../app/battleDefinitions.js";
+import { advanceTowardLane } from "../app/lanePlanner.js";
 import { CAMPAIGN_STAGES } from "../app/campaign.js";
 import {
   COMBAT_ROLE_RULES,
@@ -931,6 +932,44 @@ test("100 deterministic Stage 3 seeds produce zero AI pass-throughs and reacquir
     simulateStage3Interception(1, ignoreEnemies).ignoredAttackableTicks > 0,
     "the regression simulation must detect disabled target acquisition",
   );
+});
+
+test("S04: an idle marksman steps into the middle before helping across the battlefield", () => {
+  for (const lane of [0, 2]) {
+    const centers = [240, 283, 325];
+    const enemy = { id: 5, side: "zombie", kind: "walker", hp: 50, x: 292, y: centers[2 - lane], lane: 2 - lane, bodyRadius: 11 };
+    const unit = { id: 6, kind: "babayaga", x: 402, y: centers[lane], lane, assignedLane: lane,
+      range: 158, ranged: true, allowAdjacentLaneTargets: true };
+    const input = { unit, missionType: "assault", enemies: [enemy], claims: new Map([[5, 1]]), hasLineOfSight: true };
+    let fighter = unit;
+    for (let frame = 0; frame < 60 && fighter.lane !== 1; frame++) {
+      const move = decideAllyIntent({ ...input, unit: fighter });
+      assert.equal(move.destinationLane, 1);
+      assert.equal(move.assignedLane, lane);
+      assert.equal(move.targetId, null);
+      assert.equal(move.attackable, false);
+      assert.equal(move.claimGranted, false);
+      assert.equal(canNormalAttackTarget({ attacker: fighter, target: enemy, hasLineOfSight: true }), false);
+      const step = advanceTowardLane({ currentLane: fighter.lane, y: fighter.y, laneCenters: centers,
+        destinationLane: move.destinationLane, laneSpeed: 75, seconds: 1 / 60 });
+      fighter = { ...fighter, lane: step.lane, y: step.y };
+    }
+    assert.equal(fighter.lane, 1);
+    const arrived = { ...input, unit: fighter, laneTransitioning: true };
+    const shot = decideAllyIntent(arrived);
+    assert.equal(shot.targetId, 5);
+    assert.equal(shot.attackable, true);
+    assert.equal(decideAllyIntent({ ...arrived, hasLineOfSight: false }).targetId, null);
+    assert.equal(decideAllyIntent({ ...arrived, enemies: [] }).destinationLane, lane);
+    for (const change of [
+      { claims: {} }, { hasLineOfSight: false }, { enemies: [{ ...enemy, x: 90 }] },
+      { enemies: [{ ...enemy, combatReady: false }] }, { enemies: [{ ...enemy, targetable: false }] },
+      { missionType: "escort" }, { missionType: "timed-defense" }, { missionType: "survival" },
+      { unit: { ...unit, kind: "medic", allowAdjacentLaneTargets: false } },
+    ]) assert.equal(decideAllyIntent({ ...input, ...change }).destinationLane, lane);
+    const urgent = { ...enemy, id: 7, x: 360, y: unit.y, lane, attackingCrawler: true };
+    assert.equal(decideAllyIntent({ ...input, enemies: [enemy, urgent] }).targetId, urgent.id);
+  }
 });
 
 test("cover fire interrupts an old target while returning to formation but still requires a clear shot", () => {
