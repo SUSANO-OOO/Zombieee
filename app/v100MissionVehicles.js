@@ -38,13 +38,62 @@ export function v100MissionVehiclePlacements(game, x, y) {
   const sprite = v100VehicleSprite(game.definition.stageId, game.stageMission);
   return Array.from({length:profile.count},(_,index)=>{
     const offset=index-(profile.count-1)/2;
-    return {type:'mission-vehicle',pass:2,x:x+offset*150,y:y+offset*32,sprite};
+    const placement = {type:'mission-vehicle',pass:2,x:x+offset*150,y:y+offset*32,sprite};
+    if (profile.count === 3 && game.fighters) {
+      placement.occludedFighters = game.fighters.filter(f =>
+        f.hp > 0 && f.combatReady && f.y < placement.y && placement.y - f.y < 100
+        && Math.abs(f.x - placement.x) < sprite.width / 2 + 32);
+    }
+    return placement;
   });
+}
+
+// Three overlapping trucks can hide fighters for most of the interception.
+// Fade just the part covering each body. Erasing on the battlefield itself
+// would also erase the fighter, other trucks and the background.
+const convoyLayers = new WeakMap();
+const layerWidth = 256, layerHeight = 192, anchorX = 128, anchorY = 136;
+function convoyLayer(context) {
+  if (convoyLayers.has(context)) return convoyLayers.get(context);
+  const doc = context.canvas?.ownerDocument;
+  if (!doc) return null;
+  const canvas = doc.createElement("canvas");
+  canvas.width = layerWidth;
+  canvas.height = layerHeight;
+  const layer = canvas.getContext("2d");
+  const mask = doc.createElement("canvas");
+  mask.width = mask.height = 96;
+  const brush = mask.getContext("2d");
+  if (!layer || !brush) return null;
+  const falloff = brush.createRadialGradient(48,48,0,48,48,48);
+  falloff.addColorStop(0,"rgba(0,0,0,.90)");
+  falloff.addColorStop(.56,"rgba(0,0,0,.82)");
+  falloff.addColorStop(1,"rgba(0,0,0,0)");
+  brush.fillStyle = falloff;
+  brush.fillRect(0,0,96,96);
+  layer.imageSmoothingQuality = "high";
+  const result = {canvas,layer,mask};
+  convoyLayers.set(context,result);
+  return result;
 }
 
 export function drawV100MissionVehicleBody(context, placement, stageObjects) {
   const image=stageObjects[`v100-mission-vehicle-${placement.sprite.assetKey}`];
   if (!image?.complete || !image.naturalWidth) throw new Error('Mission vehicle body must be decoded');
+  const cutaway = placement.occludedFighters?.length && convoyLayer(context);
+  if (cutaway) {
+    const {canvas, layer, mask} = cutaway;
+    const left = placement.x - anchorX, top = placement.y - anchorY;
+    layer.clearRect(0,0,layerWidth,layerHeight);
+    layer.globalCompositeOperation = "source-over";
+    drawV100VehicleSprite(layer,image,placement.sprite,anchorX,anchorY);
+    layer.globalCompositeOperation = "destination-out";
+    for (const f of placement.occludedFighters) {
+      layer.drawImage(mask,f.x-left-42,f.y-top-35-60,84,120);
+    }
+    context.drawImage(canvas,left,top);
+    return;
+  }
   context.save();
   context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';
   drawV100VehicleSprite(context,image,placement.sprite,placement.x,placement.y);

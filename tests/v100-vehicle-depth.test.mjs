@@ -44,3 +44,47 @@ test('all damage states retain the authored wheel anchor at each member ground p
   }
  }
 });
+
+test('only a truck in front of a living combatant gets a local cutaway',()=>{
+ const g=game(26);
+ const actor=(x,y)=>({x,y,hp:75,combatReady:true,side:'human'});
+ g.fighters=[actor(590,285),{...actor(700,240),side:'zombie'},
+   actor(350,253),actor(350,320),actor(500,140),actor(900,240),
+   {...actor(500,240),hp:0},{...actor(345,210),combatReady:false}];
+ const trucks=v100MissionVehiclePlacements(g,500,285);
+ assert.deepEqual(trucks.map(p=>p.occludedFighters?.map(f=>f.x)??[]),[[],[],[590,700]]);
+ for(const stage of [6,12,19]) {
+   const other=game(stage);
+   other.fighters=[actor(500,250)];
+   assert.equal(v100MissionVehiclePlacements(other,500,285)[0].occludedFighters,undefined);
+ }
+});
+
+test('the truck mask only erases on a reusable layer and the main canvas retains its compositing mode',()=>{
+ const g=game(26);
+ g.fighters=[{x:640,y:285,hp:75,combatReady:true,side:'human'}];
+ const truck=v100MissionVehiclePlacements(g,500,285)[2],ctx=context(),layers=[];
+ ctx.globalCompositeOperation='source-over';
+ ctx.canvas={ownerDocument:{createElement(){
+   const layer=context();
+   layer.clearRect=(...args)=>layer.calls.push(['clear',...args]);
+   layer.createRadialGradient=()=>({addColorStop(){}});
+   layer.drawImage=(...args)=>layer.calls.push([layer.globalCompositeOperation,...args]);
+   const canvas={getContext:()=>layer};
+   layers.push({canvas,layer});
+   return canvas;
+ }}};
+ drawV100MissionVehicleBody(ctx,truck,objects);
+ drawV100MissionVehicleBody(ctx,truck,objects);
+ assert.equal(layers.length,2);
+ const [{canvas,layer},mask]=layers;
+ assert.deepEqual(layer.calls.map(c=>c[0]),['clear','source-over','destination-out','clear','source-over','destination-out']);
+ assert.equal(layer.calls[1][1],objects['v100-mission-vehicle-transportStates']);
+ assert.equal(layer.calls[2][1],mask.canvas);
+ assert.equal(ctx.globalCompositeOperation,'source-over');
+ assert.deepEqual(ctx.calls.map(c=>c[1]),[canvas,canvas]);
+ const [, ,dx,dy]=ctx.calls[0];
+ const [, ,mx,my,mw,mh]=layer.calls[2];
+ assert.equal(dx+mx+mw/2,640);
+ assert.equal(dy+my+mh/2,285-35);
+});
