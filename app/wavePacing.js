@@ -9,6 +9,19 @@ const enemyPending = game => game.enemySpawn.pending.length > 0
 // airstrike with nobody deployed, offer a short, skippable regroup.
 const deployed = game => game.fighters.some(fighter =>
   fighter.side === 'human' && fighter.hp > 0 && fighter.combatReady);
+// Only the first arrival shortens an empty approach. Keep the usual
+// regroup opportunity for a lone defender and for teams still deploying.
+export function quickGateApproach(game, wave) {
+  if (!(wave > 1) || game.bossDefeatPending || enemyPending(game)) return false;
+  let ready = 0;
+  for (const fighter of game.fighters) {
+    if (fighter.side !== 'human' || !(fighter.hp > 0) || !fighter.combatReady || fighter.stunned > 0) continue;
+    ready += 1;
+    if (ready === 2) return true;
+  }
+  return false;
+}
+
 const regroupSeconds = 3;
 export function campaignClearDelay(mission, game) {
   if (Number.isFinite(mission?.clearDelaySeconds)) return Math.min(1, Math.max(0, mission.clearDelaySeconds));

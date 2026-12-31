@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { campaignWaveReady, campaignWavePrompt, requestCampaignWave, withClearDrivenAssaultWaves } from '../app/wavePacing.js';
+import { quickGateApproach, campaignWaveReady, campaignWavePrompt, requestCampaignWave, withClearDrivenAssaultWaves } from '../app/wavePacing.js';
+
+import { enemySpawnPortalPoint } from '../app/battleSpace.js';
 
 const mission = { at: 25, clearDelaySeconds: 1 };
 const readyTeam = () => Array.from({length:3},()=>({side:'human',hp:100,combatReady:true}));
@@ -105,4 +107,42 @@ test('the first contact, escort, defense, devices and boss schedules retain thei
   assert.equal(changed[1].at, 25);
   assert.equal(changed[1].units, timeline[1].units);
   assert.equal(changed[1].clearDelaySeconds, 1);
+});
+
+test('only a cleared follow-up with two ready defenders can bring the lead attacker in faster', () => {
+  const game = fresh();
+  assert.equal(quickGateApproach(game, 2), true);
+  assert.equal(quickGateApproach(game, 1), false);
+  game.fighters.push({side:'zombie',hp:1,combatReady:false});
+  assert.equal(quickGateApproach(game, 2), false);
+  game.fighters.pop();
+  game.enemySpawn.pending.push({kind:'walker'});
+  assert.equal(quickGateApproach(game, 2), false);
+  game.enemySpawn.pending.length = 0;
+  game.fighters[0].hp = 0;
+  assert.equal(quickGateApproach(game, 2), true);
+  game.fighters[1].combatReady = false;
+  assert.equal(quickGateApproach(game, 2), false);
+  game.fighters[1].combatReady = true;
+  game.fighters[1].stunned = 1;
+  assert.equal(quickGateApproach(game, 2), false);
+});
+
+test('V1 clear-field approach preserves reveal, contact boundary and legacy entry', () => {
+  for (const viewport of ['standard','844x340','844x390']) {
+    for (const kind of ['walker','runner','crusher','takuya','gate-eater']) {
+      const options = {kind, viewport, stageId:'stage-nishijin-defense-line-takuya', missionType:'boss-assault'};
+      const legacy = enemySpawnPortalPoint(options);
+      assert.deepEqual(enemySpawnPortalPoint({...options,quickLead:true}), legacy);
+      const base = enemySpawnPortalPoint({...options,v100InfectedGate:true});
+      const fast = enemySpawnPortalPoint({...options,v100InfectedGate:true,quickLead:true});
+      assert.deepEqual({...fast,entrySpeed:base.entrySpeed},base);
+      assert.ok(fast.entrySpeed >= base.entrySpeed);
+      const seconds = Math.hypot(fast.x-fast.combatReadyX,fast.y-fast.combatReadyY)/fast.entrySpeed;
+      assert.ok(seconds <= (fast.spawnClass==='boss'?2.401:1.801),kind);
+      assert.ok(seconds >= 1.5,kind);
+      assert.equal(fast.canAttackDuringEntry,false);
+      assert.equal(fast.targetableDuringEntry,false);
+    }
+  }
 });

@@ -1403,6 +1403,18 @@
     [
       "      } else if (status.state === \"failed\" || status.state === \"recovery-needed\") {\n        updateAudioAvailability(\"context\", \"failed\");",
       "      } else if (status.state === \"failed\") {\n        updateAudioAvailability(\"context\", \"failed\");"
+    ],
+    [
+      "import { campaignClearDelay, campaignWaveReady, campaignWavePrompt, requestCampaignWave } from './wavePacing.js';",
+      "import { campaignClearDelay, campaignWaveReady, campaignWavePrompt, requestCampaignWave, quickGateApproach } from './wavePacing.js';"
+    ],
+    [
+      "            if (centralSeal) enqueueCentralSealIngress(g, mission.units, mission.wave);\n            else {\n              const firstNewEntryId = g.enemySpawn.nextEntryId;\n              g.enemySpawn = (enqueueEnemyWave",
+      "            if (centralSeal) enqueueCentralSealIngress(g, mission.units, mission.wave);\n            else {\n              const firstNewEntryId = g.enemySpawn.nextEntryId;\n              const quickLead = quickGateApproach(g, mission.wave);\n              g.enemySpawn = (enqueueEnemyWave"
+    ],
+    [
+      "                  v100InfectedGate: Boolean(g.definition.missionConfig.v100StageNumber && v100AssaultObjectProfile(g.definition.stageId)),",
+      "                  quickLead: quickLead && entry.entryId === firstNewEntryId,\n                  v100InfectedGate: Boolean(g.definition.missionConfig.v100StageNumber && v100AssaultObjectProfile(g.definition.stageId)),"
     ]
   ],
   "app/manualAbilities.js": [

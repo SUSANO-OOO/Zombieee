@@ -8,7 +8,7 @@ import { battleOutcomeFor, objectiveForBattle } from "../app/battleDefinitions.j
 import { V100_STAGES } from "../app/v100Registry.js";
 import { isBossFighter } from "../app/bossFoundation.js";
 import { v100AssaultObjectProfile } from "../app/v100AssaultObjects.js";
-import { campaignWaveReady, campaignClearDelay } from "../app/wavePacing.js";
+import { campaignWaveReady, campaignClearDelay, quickGateApproach } from "../app/wavePacing.js";
 import { hasCentralSeal } from "../app/v100CentralSeal.js";
 import { createEstuaryFloodgateRuntime, floodgateIngressDisposition } from "../app/v100EstuaryFloodgate.js";
 import { hasV100LureControl, v100LureWaveBlocked } from "../app/v100CorporateControl.js";
@@ -27,7 +27,7 @@ const code=ts.transpileModule(consumer,{compilerOptions:{target:ts.ScriptTarget.
 
 const runConsumer = context => {
   const { missionType, missionConfig } = context.g.definition;
-  vm.runInNewContext(code, { ...context, campaignClearDelay, centralSeal: hasCentralSeal(missionType, missionConfig),
+  vm.runInNewContext(code, { ...context, campaignClearDelay, quickGateApproach, centralSeal: hasCentralSeal(missionType, missionConfig),
     lureControl: hasV100LureControl(context.g.definition), v100LureWaveBlocked, floodgateIngressDisposition,
     WORLD_GEOMETRY, STATION_AUDIO_CUE_IDS });
 };
@@ -37,21 +37,23 @@ test('all ordinary assault consumers advance once after clearance and never pile
     const definition=createBattleDefinition(stage.id,{v100:true});
     if(definition.missionType!=='assault'||hasV100LureControl(definition))continue;
     const g={definition,eventIndex:1,time:10,bannerTime:0,fighters:Array.from({length:3},()=>({side:'human',hp:100,combatReady:true})),enemySpawn:{nextEntryId:1,pending:[]}};
-    const queued=[];
+    const queued=[], approaches=[];
     const context={g,campaignWaveReady,isBossFighter,v100AssaultObjectProfile,isBossEnemyKind:()=>false,activeStageViewportId:'844x340',
       enqueueEnemyWave:(runtime,event)=>{queued.push(event);return{...runtime,nextEntryId:runtime.nextEntryId+event.units.length,
         pending:event.units.map((kind,index)=>({kind,entryId:runtime.nextEntryId+index}))};},
-      enemySpawnPortalPoint:()=>({legacyLane:1}),announceBossEntrance:()=>{},playCue:()=>{},emitBattleBark:()=>{},
+      enemySpawnPortalPoint:({quickLead})=>{approaches.push(quickLead);return {legacyLane:1};},announceBossEntrance:()=>{},playCue:()=>{},emitBattleBark:()=>{},
     };
     runConsumer(context);assert.equal(queued.length,0,stage.id);
     g.time=12.5;runConsumer(context);
     assert.deepEqual(queued.map(event=>event.wave),[2],stage.id);
+    assert.deepEqual(approaches,queued[0].units.map((_,i)=>i===0),'only the lead entry gets the quick approach');
     g.time=1000;runConsumer(context);assert.equal(queued.length,1,'queue blocks overdue waves');
     g.enemySpawn.pending=[];g.bannerTime=0;g.fighters=[{side:'zombie',hp:1}];
     runConsumer(context);assert.equal(queued.length,1,'living enemy blocks overdue waves');
     g.fighters=[];runConsumer(context);assert.equal(queued.length,1);
     g.time=1002.5;runConsumer(context);
     assert.deepEqual(queued.map(event=>event.wave),[2,3],'only one event after a new recovery window');
+    assert.deepEqual(approaches.slice(queued[0].units.length),queued[1].units.map(()=>false),'no quick approach during regroup');
   }
 });
 

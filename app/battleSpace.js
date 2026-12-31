@@ -383,6 +383,7 @@ export function enemySpawnPortalPoint({
   kind = "walker",
   missionType = "assault",
   v100InfectedGate = false,
+  quickLead = false,
   viewport = STAGE_VIEWPORT_IDS.STANDARD,
 } = {}) {
   const space = battleSpaceFor(stageId, viewport);
@@ -415,6 +416,10 @@ export function enemySpawnPortalPoint({
       v100InfectedGate ? WORLD_GEOMETRY.enemyBase.drawX + 18 - visualHalfWidth - 8 : Infinity,
     )
     : portal.entry.x - clearance;
+  // Keep the full offscreen approach and the same point of first contact.
+  // Large boss silhouettes get a longer reveal than regular enemy groups.
+  const approachSeconds = quickLead ? (spawnClass === "boss" ? 2.4 : 1.8) : 5;
+  const approachDistance = Math.hypot(x - combatReadyX, portal.hidden.y - portal.entry.y);
   return deepFreeze({
     portalId: portal.id,
     spawnProfileId: profile.id,
@@ -425,7 +430,7 @@ export function enemySpawnPortalPoint({
     y: portal.hidden.y,
     combatReadyX,
     combatReadyY: portal.entry.y,
-    entrySpeed: v100InfectedGate ? Math.max(entrySpeed, Math.hypot(x-combatReadyX, portal.hidden.y-portal.entry.y)/5) : entrySpeed,
+    entrySpeed: v100InfectedGate ? Math.max(entrySpeed, approachDistance / approachSeconds) : entrySpeed,
     bodyRadius,
     visualHalfWidth,
     spawnClass,
