@@ -59,8 +59,13 @@ export function campaignWaveReady(game, mission) {
   const previous = clearWindows.get(game);
   const sameEvent = previous?.definition === game.definition
     && previous?.index === game.eventIndex && game.time >= previous.time;
+  // Queuing and launching a fighter each post a banner. Those actions must
+  // not restart the countdown. A different banner (e.g. a warning) still blocks.
+  const deploymentNotice = game.definition.missionType === 'assault'
+    && game.definition.missionConfig?.v100StageNumber
+    && game.banner && game.banner === game.deploymentNotice;
   const occupied = enemyPending(game)
-    || game.bossDefeatPending === true || game.bannerTime > 0;
+    || game.bossDefeatPending === true || (game.bannerTime > 0 && !deploymentNotice);
   const since = occupied ? null : sameEvent && previous.since !== null ? previous.since : game.time;
   const requested = sameEvent && !occupied && previous.requested;
   clearWindows.set(game, { definition: game.definition, index: game.eventIndex, time: game.time, since, requested });

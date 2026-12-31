@@ -1415,6 +1415,26 @@
     [
       "                  v100InfectedGate: Boolean(g.definition.missionConfig.v100StageNumber && v100AssaultObjectProfile(g.definition.stageId)),",
       "                  quickLead: quickLead && entry.entryId === firstNewEntryId,\n                  v100InfectedGate: Boolean(g.definition.missionConfig.v100StageNumber && v100AssaultObjectProfile(g.definition.stageId)),"
+    ],
+    [
+      "  banner: string;\n  bannerTime: number;",
+      "  banner: string;\n  deploymentNotice?: string;\n  bannerTime: number;"
+    ],
+    [
+      "  g.banner = v100BasePresentationFor(g.definition.missionConfig.v100StageNumber).onFoot",
+      "  g.banner = g.deploymentNotice = v100BasePresentationFor(g.definition.missionConfig.v100StageNumber).onFoot"
+    ],
+    [
+      "      g.banner = `出撃枠はすべて使用中（${capacity.limit}/${capacity.limit}）`; g.bannerTime = .9;",
+      "      g.banner = g.deploymentNotice = `出撃枠はすべて使用中（${capacity.limit}/${capacity.limit}）`; g.bannerTime = .9;"
+    ],
+    [
+      "      if (g.deployQueue.length >= 3) { g.banner = \"出撃待ちの3枠は満員\"; g.bannerTime = .9; }",
+      "      if (g.deployQueue.length >= 3) { g.banner = g.deploymentNotice = \"出撃待ちの3枠は満員\"; g.bannerTime = .9; }"
+    ],
+    [
+      "    g.banner = `${card.name}、出撃待ち（${g.deployQueue.length}番目）`;",
+      "    g.banner = g.deploymentNotice = `${card.name}、出撃待ち（${g.deployQueue.length}番目）`;"
     ]
   ],
   "app/manualAbilities.js": [

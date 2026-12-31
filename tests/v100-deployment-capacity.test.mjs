@@ -3,6 +3,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { readFile } from "node:fs/promises";
 import ts from "typescript";
+import { campaignWaveReady, campaignWavePrompt } from "../app/wavePacing.js";
 import { canDeploy } from "../app/gameRules.js";
 import { humanDeploymentCapacity } from "../app/deploymentCapacity.js";
 import { v100BasePresentationFor } from "../app/v100BasePresentation.js";
@@ -108,4 +109,58 @@ test("readiness history records accepted deployment only and stays with its orig
   assert.equal(f.deployHuman("scout"),true);
   assert.ok(f.deploymentHistoryRef.current.get(next).has("scout"));
   assert.notEqual(f.deploymentHistoryRef.current.get(next),first);
+});
+
+test("deploying, launching or tapping a full squad does not restart the next assault wave timer", () => {
+  const f = fixture(6);
+  const g = f.game;
+  const mission = { at: 80, clearDelaySeconds: 1 };
+  Object.assign(g, { time: 40, eventIndex: 1, enemySpawn: {pending: []}, bannerTime: 0 });
+  Object.assign(g.definition, { missionType: "assault", timeline: [{}, mission] });
+  g.fighters[0].combatReady = true;
+  assert.equal(campaignWaveReady(g, mission), false);
+  g.time = 40.3;
+  assert.equal(f.deployHuman("scout"), true);
+  assert.equal(campaignWaveReady(g, mission), false);
+  assert.equal(campaignWavePrompt(g)?.label, "次波まで1秒");
+  g.time = 40.7;
+  assert.ok(f.spawnHuman(g, g.deployQueue.shift()));
+  assert.equal(campaignWaveReady(g, mission), false);
+  g.time = 41;
+  assert.equal(campaignWaveReady(g, mission), true);
+  assert.equal(f.deployHuman("scout"), false);
+  assert.equal(campaignWaveReady(g, mission), true);
+  assert.equal(g.energy, 125);
+
+  g.banner = "Warning";
+  assert.equal(campaignWaveReady(g, mission), false);
+  assert.equal(campaignWavePrompt(g), null);
+  g.time = 42;
+  g.bannerTime = 0;
+  assert.equal(campaignWaveReady(g, mission), false);
+  g.time = 43;
+  assert.equal(campaignWaveReady(g, mission), true);
+});
+
+test("queue feedback cannot bypass a living enemy, pending entry, boss defeat or non-assault presentation", () => {
+  for (const block of [
+    g => g.fighters.push({ side: "zombie", hp: 1 }),
+    g => g.enemySpawn.pending.push({kind:"walker"}),
+    g => { g.bossDefeatPending = true; },
+    g => { g.definition.missionType = "escort"; },
+    g => { g.definition.missionConfig = {}; },
+  ]) {
+    const f = fixture(1, ["scout","scout","scout"]);
+    const g = f.game;
+    const mission = { at: 80, clearDelaySeconds: 1 };
+    Object.assign(g, { time: 40, eventIndex: 1, enemySpawn: {pending: []}, bannerTime: 0 });
+    g.definition.missionType = "assault";
+    g.fighters[0].combatReady = true;
+    assert.equal(campaignWaveReady(g, mission), false);
+    g.time = 41;
+    assert.equal(f.deployHuman("scout"), false);
+    assert.equal(campaignWaveReady(g, mission), true);
+    block(g);
+    assert.equal(campaignWaveReady(g, mission), false);
+  }
 });
