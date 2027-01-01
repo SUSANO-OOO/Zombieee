@@ -91,6 +91,19 @@ export function v177GroundedJointPlan(kind,atlas,plan,sample,runtime,sourceFeet)
   if(hitStates.has(state)){
     const base=plan.groundedHitBase??plan.groundedMotion;
     if(!base)return plan;
+    if(sample.teamImpact){
+      // Hips absorb the contact first, then the shoulders follow through.
+      // Start from the last planted pose every frame, never from the recoil.
+      const {direction,progress}=sample.teamImpact;
+      const pulse=peak=>progress<peak?smooth(progress/peak):1-smooth((progress-peak)/(1-peak));
+      const compression=pulse(.21),swing=pulse(.38);
+      const weight=heavy ? .62 : group==='low' ? .78 : 1;
+      const dx=direction*weight*compression*6,dy=floating?0:weight*compression*6;
+      const lower=rotateAt(...rig.waist,-direction*.034*weight*compression,dx,dy);
+      const upper=rotateAt(...rig.waist,direction*.21*weight*swing,dx,dy);
+      return {...plan,groundedHitBase:base,groundedMotion:{...base,
+        lower:multiply(lower,base.lower),upper:multiply(upper,base.upper)}};
+    }
     const p=clamp(sample.clipProgress),pulse=(1-p)*(1-p),strength=state==='hit-heavy'?1.35:.8;
     const lower=rotateAt(...rig.waist,0,-5*strength*pulse,4*strength*pulse);
     const upper=rotateAt(...rig.waist,-.11*strength*pulse,-7*strength*pulse,4*strength*pulse);

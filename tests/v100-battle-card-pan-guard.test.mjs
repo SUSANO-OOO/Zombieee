@@ -47,6 +47,9 @@ test('declared ref and leaf import alone restore the complete accepted applicati
   ["!issueAssaultOrder(g)", "false"],
   ["assaultDamage(g, f.kind", "assaultDamage(null, f.kind"],
   ["playEnemyContactCue(g, reactionTarget, reactionDamage)", "playEnemyContactCue(g, reactionTarget, 0)"],
+  ["onFocusedContact(g, target, hit.sourceId, appliedDamage)", "onFocusedContact(g, target, hit.sourceId, 0)"],
+  ["if (triggerDrumAt(x, y, Boolean(tap)) || !tap) return;", "if (!tap) return;"],
+  ["f.x -= stepIn;", "f.x += stepIn;"],
  ]) {
   assert.ok(source.includes(before));
   assert.throws(() => restorePreBattleCardPanSource(file, source.replace(before, after)), /phone battle edit must occur exactly once/);

@@ -192,6 +192,15 @@
 @container command-deck (width < 640px) {
   .bottom-hud:has(.unit-cards > .v100-deploy-card:nth-child(n+3)) .battle-objective::before { content: "カードを横にスライド"; }
 }
+.v100-shell .game-frame[data-battle-hud-layout="mobile"] .battle-objective:has(.focus-fire-hint)::before { content: none; }
+.battle-objective .focus-fire-hint {
+  margin-right: auto;
+  padding-right: 8px;
+  flex: none;
+  color: #ffda8d;
+  font: 700 12px/1 var(--v100-reading-font);
+}
+.battle-objective .focus-fire-hint[data-impact="true"] { color: #9affea; }
 .v100-shell .game-frame[data-battle-hud-layout="mobile"] .unit-card.v100-deploy-card {
   border-radius: 0;
   border: 0; border-top: 2px solid #c1b67e; border-bottom: 2px solid #080f0a;

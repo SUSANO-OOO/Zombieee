@@ -420,6 +420,7 @@ export function retainedTargetDuringRetarget({
     && candidate.attackEligible !== false
     && (
       candidate.strikingSelf === true
+      || candidate.focused === true
       || candidate.strikingAlly === true
       || candidate.inContact === true
       || candidate.attackingCrawler === true

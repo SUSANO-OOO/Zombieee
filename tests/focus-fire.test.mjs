@@ -1,0 +1,234 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { decideAllyIntent } from "../app/allyAi.js";
+import { retainedTargetDuringRetarget } from "../app/combatAiProfiles.js";
+import { creditFocusedHit, focusTapTarget, focusedEnemyId, focusFireView, toggleFocusFire, teamImpactSample } from "../app/focusFire.js";
+import { V177_JOINT_ATLASES, v177GroundedJointPose, v177JointPose } from "../app/v177JointPresentation.js";
+import { rememberTeamImpact, v177HitReactionState } from "../app/v177HitReaction.js";
+import { meleeChaseStep } from "../app/combatApproach.js";
+import { normalAttackReach, canNormalAttackTarget } from "../app/combatLifecycle.js";
+import { animationClipFor } from "../app/combatPresentation.js";
+
+const height = () => 72;
+
+test("S08: plant for a real swing while the crusher walks away, with no extra reach", () => {
+  const f = { id:1, kind:"kumaverson", x:442, y:240, lane:0, hp:63, combatReady:true,
+    range:31, side:"human", bodyRadius:16 };
+  const t = { id:5, kind:"crusher", x:393.1, y:242, lane:0, hp:239, combatReady:true,
+    aiMoveDirection:-1, side:"zombie", bodyRadius:16 };
+  const reach = normalAttackReach(f,t);
+  assert.equal(reach,49);
+  const valid = () => canNormalAttackTarget({attacker:f,target:t,hasLineOfSight:true});
+  assert.ok(valid());
+  const windup = animationClipFor(f.kind,"wind-up").durationSeconds;
+  assert.equal(windup,.19);
+  const tick = (a=f,b=t,speed=32.54,minX=115) => meleeChaseStep(a,b,reach,speed,1/60,minX);
+  assert.equal(tick({...f,range:158}),0);
+  assert.equal(tick({...f,attackWindupTargetId:5}),0);
+  assert.equal(tick({...f,lane:1}),0);
+  assert.equal(tick({...f,side:"zombie"}),0);
+  assert.equal(tick(f,t,0),0);
+  assert.equal(tick(f,t,32.54,442),0);
+  assert.equal(tick(f,{...t,x:485}),0);
+  assert.equal(tick(f,{...t,aiMoveDirection:0}),0);
+  assert.equal(tick(f,{...t,aiMoveDirection:1}),0);
+  const step = 27.5/60;
+  assert.equal(valid(),true);
+  assert.ok(Math.hypot(f.x-t.x+windup*27.5,f.y-t.y)>reach);
+  let advanced=0;
+  for(let i=0;i<120;i++){
+    const delta=tick();
+    if(!delta)break;
+    assert.ok(delta>0 && delta<=32.54/60);
+    advanced++;
+    f.x-=delta;
+    t.x-=step;
+  }
+  assert.ok(advanced>0 && advanced<120);
+  for(let i=0;i<Math.ceil(windup*60);i++){
+    t.x-=step;
+    assert.ok(valid());
+  }
+  t.x-=10;
+  assert.equal(valid(),false);
+});
+function encounter() {
+  const unit = { side: "human", kind: "babayaga", id: 5, hp: 75, range: 215, ranged: true, lane: 1, x: 260, y: 285, bodyRadius: 14 };
+  const partner = { ...unit, id: 6, x: 275, kind: "ranger" };
+  const walker = { side: "zombie", id: 7, kind: "walker", hp: 125, lane: 1, x: 330, y: 285, bodyRadius: 11, combatReady: true };
+  const crusher = { ...walker, id: 8, x: 418, kind: "crusher", bodyRadius: 19, hp: 200 };
+  const g = { fighters: [unit, partner, walker, crusher], definition: {missionConfig:{v100StageNumber:8}},
+    supportGauge: 63, running: true, time: 2 };
+  const hit = (id, damage = 8) => creditFocusedHit(g, crusher, id, damage, height);
+  return { g, unit, partner, walker, crusher, hit };
+}
+
+test("a phone tap follows the visible enemy torso, never a friendly, a gate or empty space", () => {
+  const { g, crusher, walker } = encounter();
+  const tap = (x,y) => focusTapTarget(g.fighters, {x,y}, height, .75);
+  assert.equal(tap(260,255), null);
+  assert.equal(tap(418,100), null);
+  assert.equal(tap(391,254), crusher);
+  assert.equal(tap(451,254), null);
+  crusher.x = 338;
+  assert.equal(tap(336,254), crusher);
+  for (const change of [{hp:0}, {targetable:false}, {combatReady:false}, {gateEntering:true}, {contained:true}]) {
+    g.fighters[3] = { ...crusher, ...change };
+    assert.equal(tap(336,254), walker);
+    assert.equal(toggleFocusFire(g, g.fighters[3]), null);
+  }
+});
+
+test("orders can switch, cancel and expire on the combat clock, isolated per battle", () => {
+  const {g, crusher, walker} = encounter();
+  assert.equal(toggleFocusFire(g, crusher), "focus");
+  assert.equal(focusedEnemyId(g), 8);
+  assert.equal(focusedEnemyId({...g}), null);
+  g.paused = true;
+  assert.equal(toggleFocusFire(g, walker), null);
+  assert.equal(focusedEnemyId(g), 8);
+  g.paused = false;
+  assert.equal(toggleFocusFire(g, walker), "focus");
+  assert.equal(focusedEnemyId(g), 7);
+  assert.equal(toggleFocusFire(g, walker), "cancel");
+  assert.equal(focusFireView(g), null);
+  toggleFocusFire(g, crusher);
+  g.time += 6;
+  assert.equal(focusFireView(g), null);
+  assert.equal(focusedEnemyId(g), null);
+  for (const patch of [{running:false}, {over:true}, {survivalRun:{}}, {definition:{}}]) {
+    assert.equal(toggleFocusFire({...g,...patch}, crusher), null);
+  }
+});
+
+test("an order breaks an ordinary lock and leaves defense, rescue, reach and sight intact", () => {
+  const { unit, walker, crusher } = encounter();
+  const old = {targetId:walker.id};
+  const choose = (change, threat = {}, extra = {}) => decideAllyIntent({
+    unit, enemies:[{ ...walker, ...threat }, { ...crusher, ...change }], previousIntent:old,
+    hasLineOfSight:true, ...extra });
+  assert.equal(choose({}).targetId, walker.id);
+  assert.equal(choose({focused:true}).targetId, crusher.id);
+  for (const threat of [{strikingSelf:true}, {strikingAlly:true}, {attackingCrawler:true},
+    {threatensBase:true}, {x:270}]) {
+    assert.equal(choose({focused:true}, threat).targetId, walker.id);
+  }
+  for (const invalid of [{x:690}, {hp:0}, {combatReady:false}, {targetable:false}]) {
+    assert.equal(choose({...invalid,focused:true}).targetId, walker.id);
+  }
+  assert.equal(choose({focused:true},{},{hasLineOfSight:(_a,b)=>b.id!==8}).targetId, walker.id);
+  const retain = focus => retainedTargetDuringRetarget({retargetIn:.2, currentTargetId:7,
+    candidates:[walker,{...crusher, ...focus}]});
+  assert.equal(retain({}),walker);
+  assert.equal(retain({focused:true}),null);
+  assert.equal(retain({focused:true,attackEligible:false}),walker);
+});
+
+test("two different contacts in 1.5 seconds pay once, even with same-frame bursts and retaps", () => {
+  const { g, hit, crusher } = encounter();
+  assert.equal(hit(5),null);
+  toggleFocusFire(g,crusher);
+  for (const id of [8,7,999,null]) assert.equal(hit(id),null);
+  assert.equal(hit(5,0), null);
+  assert.equal(focusFireView(g).ready,0);
+  assert.equal(hit(5),null);
+  assert.equal(hit(5),null);
+  g.time += 1.51;
+  assert.equal(hit(6),null);
+  assert.equal(hit(6),null);
+  assert.equal(g.supportGauge,63);
+  g.time += 1.5;
+  const effect = hit(5);
+  assert.deepEqual([effect.first,effect.second,effect.amount],[6,5,5]);
+  assert.equal(g.supportGauge,68);
+  assert.equal(focusFireView(g).paid,true);
+  assert.equal(hit(6),null);
+  toggleFocusFire(g,crusher);
+  toggleFocusFire(g,crusher);
+  g.fighters[3]={...crusher};
+  assert.equal(hit(5),null);
+  assert.equal(creditFocusedHit(g,g.fighters[3],6,8,height),null);
+  assert.equal(g.supportGauge,68);
+  g.time += 1.16;
+  assert.equal(focusFireView(g).impact,null);
+});
+
+test("a finishing blow keeps its impact after removal and reports only the meter space left", () => {
+  for (const start of [98,100]) {
+    const {g, crusher, hit} = encounter();
+    g.supportGauge=start;
+    toggleFocusFire(g,crusher);
+    hit(6);
+    crusher.hp=0;
+    const impact=hit(5);
+    g.fighters.pop();
+    assert.equal(impact.amount,100-start);
+    assert.equal(g.supportGauge,100);
+    assert.equal(focusFireView(g).id,null);
+    assert.equal(focusFireView(g).impact.id,8);
+    g.time+=1.16;
+    assert.equal(focusFireView(g),null);
+  }
+});
+
+test("switching targets discards the first shot, expired orders and unrelated hits cannot earn support", () => {
+  const {g,crusher,walker,hit}=encounter();
+  toggleFocusFire(g,crusher);
+  hit(5);
+  assert.equal(creditFocusedHit(g,walker,6,8,height),null);
+  toggleFocusFire(g,walker);
+  toggleFocusFire(g,crusher);
+  assert.equal(hit(6),null);
+  g.time+=5.7;
+  assert.equal(hit(6),null);
+  g.time+=.4;
+  assert.equal(hit(5),null);
+  assert.equal(g.supportGauge,63);
+});
+
+test("the heavy reaction is visual only and expires with the flash, including fighter copies", () => {
+  const {g,crusher}=encounter();
+  const target={...crusher,knock:2,flash:.09};
+  rememberTeamImpact(target,g);
+  assert.equal(v177HitReactionState({...target},g),"hit-heavy");
+  assert.deepEqual(target,{...crusher,knock:2,flash:.22});
+  target.flash=0;
+  assert.equal(v177HitReactionState(target,g),"hit-light");
+  target.hp=0;
+  rememberTeamImpact(target,g);
+  assert.equal(target.flash,0);
+});
+
+test("articulated impacts mirror with the sprite, transfer weight and never accumulate", () => {
+  const {g,crusher,walker,hit}=encounter();
+  toggleFocusFire(g,crusher);
+  hit(5);
+  hit(6);
+  const base={requestedState:"hit-heavy",clipProgress:0};
+  const now=g.time;
+  const state=(who=crusher,dir="left")=>teamImpactSample(base,g,who,dir);
+  g.time+=.08;
+  assert.equal(state(walker),base);
+  assert.equal(state().teamImpact.direction,-1);
+  assert.equal(state(crusher,"right").teamImpact.direction,1);
+  const runtime={locomotionPhase:.25,locomotionSettle:1};
+  const angles=[];
+  for(const kind of ["walker","crusher"]){
+    assert.equal(V177_JOINT_ATLASES[kind].type,"rigid-parts");
+    const planted=v177JointPose(kind,{requestedState:"idle"},runtime,{grounded:true});
+    const pose=v177GroundedJointPose(kind,planted,state(),runtime);
+    const repeat=v177GroundedJointPose(kind,pose,state(),runtime);
+    assert.deepEqual(repeat.groundedMotion,pose.groundedMotion);
+    const angle=m=>Math.atan2(m[1],m[0]);
+    const relative=bone=>angle(pose.groundedMotion[bone])-angle(planted.groundedMotion[bone]);
+    assert.ok(relative("upper")<0 && relative("lower")>0);
+    angles.push(Math.abs(relative("upper")));
+    for(const bone of ["lower","upper"]){
+      const [a,b,c,d]=pose.groundedMotion[bone];
+      assert.ok(Math.abs(a*d-b*c-1)<1e-8, "rotation preserves bone scale");
+    }
+  }
+  assert.ok(angles[0]>angles[1],"heavy enemy braces harder");
+  g.time=now+.23;
+  assert.equal(state(),base);
+});

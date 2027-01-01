@@ -29,13 +29,15 @@ import {ManualAbilityTactics} from "./BattleAbilityGuide";
 import {drawV104WeaponWake,drawV104InfectedWake,drawV104EyeBeam,drawV104CrossbowBolt,drawV104BiteContact,v104WeaponWakeCandidate,v104MeleeImpactPoint} from "./v104CombatVfx.js";
 import { v177GroundedStrideFactor } from "./v177GroundedMotion.js";
 import {getV177RangerLowerPaintSnapshot} from "./v177RangerLowerPaint.js";
-import { combatApproachSpeed } from "./combatApproach.js";
+import { combatApproachSpeed, meleeChaseStep } from "./combatApproach.js";
 import { v177LivingStunState, v177LivingStunSample, v177RangerLivingStunSample } from "./v177LivingStun.js";
 import { rememberV177CorpseJointPose, pruneV177CorpseJointPoses, v177LiveJointGroundLift, v177CorpseJointPresentation, drawV177CorpseJointPresentation } from "./v177CorpseJointPresentation.js";
 import { rememberV177HumanCorpsePaint, pruneV177HumanCorpsePaints, v177HumanCorpsePresentation, drawV177HumanCorpsePaint, V177_CONTINUOUS_HUMAN_CORPSE_KINDS } from "./v177HumanCorpsePresentation.js";
 import {rememberV177BossCorpsePaint,pruneV177BossCorpsePaints,v177BossCorpsePresentation,drawV177BossCorpsePaint,V177_CONTINUOUS_BOSS_CORPSE_KINDS} from "./v177BossCorpsePresentation.js";
 import { pruneV177JointActorHistory, v177JointActorKey, recordV177JointBodyCorrection, recordV177JointBodyShift } from "./v177JointActorHistory.js";
-import { rememberV177HitStrength, v177HitReactionStrength, v177HitReactionState } from "./v177HitReaction.js";
+import { rememberV177HitStrength, rememberTeamImpact, v177HitReactionStrength, v177HitReactionState } from "./v177HitReaction.js";
+import { focusTapTarget, toggleFocusFire, focusedEnemyId, creditFocusedHit, focusFireView, teamImpactSample } from "./focusFire.js";
+import { drawFocusFire } from "./focusFireVfx.js";
 import { rememberV177TurnedCorpsePaint, rememberV177TurnedBirth, v177TurnedGetupDirection,
   v177TurnedGetupPose, readV177TurnedBirthPresentation, pruneV177TurnedCorpsePaints } from "./v177TurnedGetupPresentation.js";
 import { configureV177ContinuousActorProof, configureV177ReactionProof, v177ProofFormIdentity, v177ControlledOutcomeHit } from "./v177ContinuousProof.js";
@@ -733,7 +735,8 @@ export type SupplyKind = "pod" | "drum" | "medical";
 type MusicMode = "normal" | "pressure" | "danger" | "boss";
 type QaMode = "endgame" | "takuya-entrance" | "ai-reacquire" | "roles" | "zakimiya" | "new-playables" | "mayo" | "supplies" | "airstrike" | "crawler" | "loadout" | "dialogue" | "stress" | "lifecycle" | "barks" | "sprites";
 type SelectedAction = `supply:${SupplyKind}` | "airstrike" | null;
-type PointerGestureState = { blocked: boolean; rejected: boolean; captureTarget: HTMLCanvasElement | null };
+type PointerGestureState = { blocked: boolean; rejected: boolean; captureTarget: HTMLCanvasElement | null;
+  focusTap?: { x: number; y: number; world: Game; targetId: number } };
 type EventDestination = "map" | "battle" | "battle-resume" | "result";
 type PauseAction = "restart" | "loadout" | "withdraw";
 
@@ -4703,6 +4706,9 @@ function drawSpriteFighter(
     ? jointAbilitySample ?? v102CombatMotionSample(renderKind,baseAnimationSample,{side:f.side,attack:f.attack,attackWindup:f.attackWindup,abilityWindup:f.abilityWindup,
       ownedPose:authoredPoseOwned})
     : baseAnimationSample;
+  if (options.v100AuthoredPresentation && !authoredPoseOwned && f.side === "zombie") {
+    animationSample = teamImpactSample(animationSample, options.world, f, direction);
+  }
   const photoComboJointPose = options.v100AuthoredPresentation && jointImage?.naturalWidth && manualAbilityActive
     ? v177PaisenPhotoComboJointPose(f, MANUAL_ABILITY_REGISTRY.brawler, {world:options.world}) : null;
   let jointPose = options.v100AuthoredPresentation && jointImage?.naturalWidth
@@ -9647,6 +9653,7 @@ function drawWorld(
   else drawShots(ctx);
   ctx.shadowBlur = 0;
   drawBattlePresentationEffects(ctx, g, graphicsProfile.effectDensity, stageObjects);
+  drawFocusFire(ctx, g, v102GoreBodyHeight, graphicsProfile.effectDensity);
   for (const p of g.particles) {
     if (!visibleRenderPoint(p.x, p.y, graphicsProfile.cullingMargin)) continue;
     if(g.definition.missionConfig.v100StageNumber){drawV100MaterialParticle(ctx,stageObjects,p,{world:g});continue;}
@@ -15149,6 +15156,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
           energy: g.energy,
           scrap: g.scrap,
           supportGauge: g.supportGauge,
+          focusFire: focusFireView(g),
           supportItemCooldowns: { ...g.supportItemCooldowns },
           v100SupportId: g.v100SupportId,
           storyBattleReadEventIds: [...g.storyBattleReadEventIds],
@@ -17301,7 +17309,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     playProductionCue(STATION_AUDIO_CUE_IDS.POWER_SWITCH, ESTUARY_GATE_SILL_X, { priority: 87, maxInstances: 1 });
   }, [playProductionCue, rejectBattleSaveBoundary]);
 
-  const triggerDrumAt = useCallback((x: number, y: number) => {
+  const triggerDrumAt = useCallback((x: number, y: number, allowEnemyTap = false) => {
     const g = gameRef.current;
     if (!g.running || g.paused || g.over) {
       playUiOperationCue("reject", "drum:inactive");
@@ -17312,7 +17320,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
       .filter((supply) => supply.kind === "drum" && supply.phase === "active" && effectDistance(supply, { x, y }) <= 52)
       .sort((a, b) => effectDistance(a, { x, y }) - effectDistance(b, { x, y }))[0];
     if (!drum) {
-      playUiOperationCue("reject", "drum:no-target");
+      if (!allowEnemyTap) playUiOperationCue("reject", "drum:no-target");
       return false;
     }
     const result = requestDrumDetonation(drum, "manual");
@@ -17391,6 +17399,11 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
   const handleBattlefieldPointerMove = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
     const gesture = pointerGestureStateRef.current.get(event.pointerId);
     if (gesture?.blocked) return;
+    if (gesture?.focusTap && (Math.hypot(event.clientX - gesture.focusTap.x, event.clientY - gesture.focusTap.y) > 14
+        || selectedActionRef.current || isBattleSaveBoundaryActive())) {
+      gesture.blocked = true;
+      return;
+    }
     if (isBattleSaveBoundaryActive()) {
       if (selectedActionRef.current) {
         pointerGestureStateRef.current.set(event.pointerId, {
@@ -17447,7 +17460,17 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     // A gesture that began while persistence was pending remains rejected even
     // if the boundary clears before its next pointer event.
     if (existingGesture?.blocked) return;
-    if (!selectedActionRef.current) return;
+    if (!selectedActionRef.current) {
+      const world = gameRef.current;
+      if (!event.isPrimary || event.button !== 0 || !world.running || world.paused || world.over
+          || !world.definition.missionConfig.v100StageNumber || world.survivalRun) return;
+      const enemy = focusTapTarget(world.fighters, pointerWorldPosition(event), v102GoreBodyHeight, canvasTransformRef.current.scale);
+      if (enemy) pointerGestureStateRef.current.set(event.pointerId, {
+        blocked: false, rejected: false, captureTarget: null,
+        focusTap: { x: event.clientX, y: event.clientY, world, targetId: enemy.id },
+      });
+      return;
+    }
     pointerGestureStateRef.current.set(event.pointerId, {
       blocked: false,
       rejected: false,
@@ -17460,7 +17483,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
       return;
     }
     handleBattlefieldPointerMove(event);
-  }, [cleanupBattlefieldPointerGesture, handleBattlefieldPointerMove, isBattleSaveBoundaryActive, rejectBattleSaveBoundary]);
+  }, [cleanupBattlefieldPointerGesture, handleBattlefieldPointerMove, isBattleSaveBoundaryActive, pointerWorldPosition, rejectBattleSaveBoundary]);
 
   const handleBattlefieldPointerUp = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
     event.preventDefault();
@@ -17489,13 +17512,23 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     cleanupBattlefieldPointerGesture(event.pointerId, event.currentTarget);
     const g = gameRef.current;
     if (!g.running || g.paused || g.over) return;
+    const tap = gesture?.focusTap;
+    if (tap && (tap.world !== g || selectedActionRef.current || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 14)) return;
     if (!selectedActionRef.current) {
       if (triggerKuromeEmergencyEvadeAt(x, y)) return;
-      triggerDrumAt(x, y);
+      if (triggerDrumAt(x, y, Boolean(tap)) || !tap) return;
+      const enemy = g.fighters.find(f => f.id === tap.targetId);
+      if (!enemy) return;
+      const order = toggleFocusFire(g, enemy);
+      if (order) {
+        playProductionCue("v100-story-latch", enemy.x, { priority: 73, playbackRate: order === "focus" ? 1.24 : .78,
+          volume: .85, instanceKey: "focus-order", maxInstances: 1, cooldownMs: 120 });
+        addDamageText(g, enemy.x, fighterHealthBarWorldY(enemy) - 8, order === "focus" ? "集中攻撃" : "解除", .82, "#ffce78");
+      }
       return;
     }
     executeSelected(x, y);
-  }, [cleanupBattlefieldPointerGesture, executeSelected, isBattleSaveBoundaryActive, pointerWorldPosition, rejectBattleSaveBoundary, triggerDrumAt, triggerKuromeEmergencyEvadeAt]);
+  }, [cleanupBattlefieldPointerGesture, executeSelected, isBattleSaveBoundaryActive, playProductionCue, pointerWorldPosition, rejectBattleSaveBoundary, triggerDrumAt, triggerKuromeEmergencyEvadeAt]);
 
   const handleBattlefieldPointerCancel = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
     // Cancellation is always gesture cleanup. It must not create a blocked
@@ -19982,6 +20015,17 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
       runtimePerformanceRef.current.rafRequests += 1;
       frame = requestAnimationFrame(loop);
     };
+    const onFocusedContact = (g: Game, target: Fighter, sourceId: number | string | null | undefined, damage: number) => {
+      if (target.id !== focusedEnemyId(g) || isKuromeClone(target)) return;
+      const hit = creditFocusedHit(g, target, sourceId, damage, v102GoreBodyHeight);
+      if (!hit) return;
+      rememberTeamImpact(target, g);
+      playProductionCue("weapon-melee-impact", hit.x, { volume: .82, playbackRate: .76, priority: 79,
+        cooldownMs: 120, instanceKey: "focus-body", maxInstances: 1 });
+      playProductionCue("v100-story-glass", hit.x, { volume: .8, playbackRate: 1.32, priority: 81,
+        cooldownMs: 120, instanceKey: "focus-break", maxInstances: 1 });
+    };
+
     const loop = (now: number) => {
       const cpuEntryAt = fighterRenderAuditEnabled ? performance.now() : null;
       frame = null;
@@ -20332,6 +20376,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
               const damage = Math.min(target.hp, definition.impactDamage);
               target.hp = Math.max(0, target.hp - definition.impactDamage);
               noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});
+              onFocusedContact(g, target, owner.id, damage);
               target.stunned = Math.max(target.stunned, definition.stunSeconds);
               target.flash = Math.max(target.flash, .28);
               target.knock = Math.max(target.knock, 11);
@@ -20363,6 +20408,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 const damage = Math.min(target.hp, strike);
                 target.hp = Math.max(0, target.hp - strike);
                 noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});
+                onFocusedContact(g, target, owner.id, damage);
                 target.flash = Math.max(target.flash, .24);
                 recordUnitDamage(g, owner.kind, damage);
                 addDamageText(g, target.x, target.y - 50, String(Math.round(damage)), .82, "#d8f2ff");
@@ -20437,6 +20483,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 const damage = Math.min(target.hp, definition.impactDamage);
                 target.hp = Math.max(0, target.hp - definition.impactDamage);
                 noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});
+                onFocusedContact(g, target, owner.id, damage);
                 target.stunned = Math.max(target.stunned, definition.stunSeconds);
                 target.armorBrokenRemaining = Math.max(target.armorBrokenRemaining, definition.armorBreakSeconds);
                 target.armorBreakStacks = 0;
@@ -20494,6 +20541,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
               const damage = Math.min(target.hp, definition.impactDamage);
               target.hp = Math.max(0, target.hp - definition.impactDamage);
               noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});
+              onFocusedContact(g, target, owner.id, damage);
               target.marked = Math.max(target.marked, definition.markSeconds);
               target.flash = Math.max(target.flash, .22);
               recordUnitDamage(g, owner.kind, damage);
@@ -20537,6 +20585,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 const damage = Math.min(target.hp, strike);
                 target.hp = Math.max(0, target.hp - strike);
                 noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});
+                onFocusedContact(g, target, owner.id, damage);
                 target.suppressionStacks = Math.max(target.suppressionStacks, UNIT_ROLE_TUNING.raider.maximumSuppressionStacks);
                 target.suppressedRemaining = Math.max(target.suppressedRemaining, definition.suppressionSeconds);
                 target.flash = Math.max(target.flash, .25);
@@ -20592,6 +20641,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 const damage = Math.min(target.hp, definition.impactDamage);
                 target.hp = Math.max(0, target.hp - definition.impactDamage);
                 noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});
+                onFocusedContact(g, target, owner.id, damage);
                 recordUnitDamage(g, owner.kind, damage);
                 target.flash = Math.max(target.flash, .2);
                 target.knock = Math.max(target.knock, 8);
@@ -20648,6 +20698,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 const damage = Math.min(target.hp, definition.impactDamage);
                 target.hp = Math.max(0, target.hp - definition.impactDamage);
                 noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});
+                onFocusedContact(g, target, owner.id, damage);
                 recordUnitDamage(g, owner.kind, damage);
                 target.flash = Math.max(target.flash, .28);
                 target.knock = Math.max(target.knock, definition.knockback);
@@ -20686,6 +20737,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 const damage = Math.min(target.hp, impactDamage);
                 target.hp = Math.max(0, target.hp - impactDamage);
                 noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});
+                onFocusedContact(g, target, owner.id, damage);
                 recordUnitDamage(g, owner.kind, damage);
                 target.flash = Math.max(target.flash, finalRound ? .3 : .18);
                 target.knock = Math.max(target.knock, finalRound ? definition.finalKnockback : 7);
@@ -20735,6 +20787,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
               const damage = Math.min(target.hp, strikeDamage);
               target.hp = Math.max(0, target.hp - strikeDamage);
               noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});
+              onFocusedContact(g, target, owner.id, damage);
               recordUnitDamage(g, owner.kind, damage);
               target.flash = Math.max(target.flash, .3);
               target.stunned = Math.max(target.stunned, definition.counterStunSeconds);
@@ -21071,6 +21124,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 splashTarget.hp = Math.max(0, splashTarget.hp - grenadeDamage);
               }
               noteV102GoreImpact(g,splashTarget,{weapon:hit.weapon,originX:hit.originX,originY:hit.originY,damage:appliedSplash});
+              onFocusedContact(g, splashTarget, hit.sourceId, appliedSplash);
               recordUnitDamage(g, hit.weapon as UnitKind, appliedSplash);
               // One survivor reacts at the explosion. Prefer the intended
               // target, otherwise the survivor that actually took most damage.
@@ -21139,6 +21193,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
           }
           const appliedDamage = Math.max(0, beforeHit - target.hp);
           noteV102GoreImpact(g,target,{weapon:hit.weapon,originX:hit.originX,originY:hit.originY,damage:appliedDamage});
+          onFocusedContact(g, target, hit.sourceId, appliedDamage);
           recordUnitDamage(g, hit.weapon as UnitKind, appliedDamage);
           if (hit.weapon === "babayaga") {
             const newcomerEffects = resolveNewcomerAttackEffects({
@@ -22011,6 +22066,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
           })
           .map((fighter) => fighter.id));
         const targetClaims = new Map<number, number>();
+        const focusId = focusedEnemyId(g);
         const interceptorClaims = new Map<number, number>();
         for (const fighter of g.fighters) {
           if (fighter.hp <= 0 || !fighter.combatReady || fighter.targetId === null) continue;
@@ -23339,6 +23395,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 attackingCrawler,
                 strikingSelf: cover === "self",
                 strikingAlly: cover === "ally",
+                focused: enemy.id === focusId,
                 crawlerDefenseCapacity: crawlerDefenseResponderCapacity({ enemyKind: enemy.kind }),
                 inContact: fighterDistance(f, enemy) <= f.bodyRadius + enemy.bodyRadius,
                 attackEligible: canAcquireCombatTarget({
@@ -23785,10 +23842,14 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
               f.lane = activeLaneForY(f.y, f.lane);
             }
           } else if (target && distance <= normalAttackReach(f, target)) {
+            const stepIn = meleeChaseStep(f, target, normalAttackReach(f, target), humanMovementSpeed, dt, humanMinX);
             const mrsLauncherBash = f.side === "human"
               && f.kind === "mrs-chiha"
               && distance <= MANUAL_ABILITY_REGISTRY["mrs-chiha"].launcherBashRange + target.bodyRadius;
-            if (f.cooldown <= 0) {
+            if (stepIn > 0) {
+              f.x -= stepIn;
+              f.aiMoveDirection = -1;
+            } else if (f.cooldown <= 0) {
               if (f.kind === "mrs-chiha") f.attackVariant = mrsLauncherBash ? "launcher-bash" : null;
               if (beginCombatNormalAttackWindup(f, target.id, target.x)) continue;
               if (f.side === "human" && f.kind === "gunner" && !raiderCanFire({ heat: f.weaponHeat, overheated: f.overheated })) {
@@ -23993,6 +24054,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
               });
               if (!deferredEnemyProjectile && f.side === "zombie") addEnemyFirearmShot(g, f, target);
               if(appliedAttack.targetDamage>0)noteV102GoreImpact(g,target,{weapon:f.kind,originX:f.x,originY:f.y,damage:appliedAttack.targetDamage});
+              onFocusedContact(g, target, f.id, appliedAttack.targetDamage);
               if (f.side === "human" && appliedAttack.targetDamage > 0) {
                 recordUnitDamage(g, f.kind, Math.max(0, targetHpBeforeMetric) - Math.max(0, target.hp));
               }
@@ -25110,6 +25172,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
           const damage=Math.min(target.hp,waveEvent.damage);
           target.hp=Math.max(0,target.hp-waveEvent.damage);
           noteV102GoreImpact(g,target,{weapon:owner.kind,originX:waveEvent.originX,originY:waveEvent.originY,damage});
+          onFocusedContact(g, target, owner.id, damage);
           target.flash=Math.max(target.flash,.3);
           for(const nearby of g.fighters){
             if(nearby.side!=='zombie'||!nearby.combatReady||nearby.hp<=0||effectDistance(nearby,target)>waveEvent.knockbackRadius)continue;
@@ -25946,6 +26009,10 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
           : hud.phase === 1 ? "防衛" : hud.phase === 2 ? "前進" : "総攻撃";
   const stationMissionHud = hud.missionType === "escort" || hud.missionType === "sequential-seal";
   const isSurvivalBattle = screen === "battle" && survivalHud !== null;
+  const focusView = screen === "battle" ? focusFireView(gameRef.current) : null;
+  const showFocusHint = screen === "battle" && !isSurvivalBattle && !selectedAction
+    && Boolean(gameRef.current.definition.missionConfig.v100StageNumber)
+    && (focusView || (hud.summonedCount > 0 && !gameRef.current.barricadeVulnerable && hud.wave <= 2));
   const survivalUpgradeOpen = isSurvivalBattle
     && survivalHud.phase === SURVIVAL_RUN_PHASES.UPGRADE_SELECTION;
   const enemyBaseLabel = v100CorporateControlLabel(gameRef.current.definition) ?? (gameRef.current.researchCoreTargets ? "目標耐久" : activeBattlefieldStageId === CAMPAIGN_STAGE_IDS.NISHIJIN_STATION_GATE ? "感染中継点" : "感染拠点");
@@ -26404,6 +26471,10 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                </button>
             </div>
             <div className="battle-objective objective">
+              {showFocusHint && <span className="focus-fire-hint" data-impact={Boolean(focusView?.impact)}>{focusView?.impact
+                ? focusView.impact.amount ? `連携！ 支援＋${focusView.impact.amount}` : "連携！"
+                : focusView?.id != null ? focusView.paid ? "再タップで解除" : "2人で当てて連携"
+                  : "敵タップで集中攻撃"}</span>}
               {bayHud && <span className="bay-evacuation-objective" data-bay-evacuation={bayHud.phase}
                 data-evacuated-count={bayHud.count} aria-label={`${bayHud.label} ${bayHud.status}`}>避難 {bayHud.count}/{bayHud.total}</span>}
               {isSurvivalBattle ? `所持物資 ${hud.scrap}` : hud.missionType === "escort" ? formatBattleText(hud.objective) : `目標：${formatBattleText(hud.objective)}`}
