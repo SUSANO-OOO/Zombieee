@@ -451,7 +451,11 @@ test("keeps the battlefield centered in the visual viewport while routing across
   assert.doesNotMatch(game, /ctx\.arc\(BASE_X, y, 16/);
   assert.match(game, /anchorLane: Lane \| null/);
   assert.match(game, /targetId: number \| null/);
-  assert.match(game, /import \{ allyCoverReason, decideAllyIntent \} from "\.\/allyAi\.js"/);
+  assert.match(game, /import \{ allyCoverReason, canRegroupAtAdvanceLine, decideAllyIntent \} from "\.\/allyAi\.js"/);
+  const regroupWiring = /const regroup = canRegroupAtAdvanceLine\(g\);[^]*?objective: objectiveX === null \? null : \{ x: objectiveX, active: true, regroup \}/;
+  assert.match(game, regroupWiring);
+  assert.doesNotMatch(game.replace('const regroup = canRegroupAtAdvanceLine(g);', 'const regroup = true;'), regroupWiring);
+  assert.doesNotMatch(game.replace('x: objectiveX, active: true, regroup', 'x: objectiveX, active: true, regroup: false'), regroupWiring);
   const coverWiring = /const cover = allyCoverReason\(f, enemy, fighterById, g\.time\);[^]*?strikingSelf: cover === "self",\s+strikingAlly: cover === "ally",/;
   assert.match(game, coverWiring);
   assert.doesNotMatch(game.replace('strikingAlly: cover === "ally"', "strikingAlly: false"), coverWiring);
