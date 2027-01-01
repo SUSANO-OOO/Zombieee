@@ -318,6 +318,22 @@ export function allyCoverReason(unit, enemy, livingById, now) {
   return null;
 }
 
+// During the first assault phase the objective is a staging line, not a
+// structure to shoot at. Use the clear interval to get a pair into position.
+// Incoming silhouettes still have no lock, collision or damage privileges.
+export function canRegroupAtAdvanceLine(game) {
+  if (game.phase !== 1 || game.definition.missionType !== "assault"
+    || !game.definition.missionConfig?.v100StageNumber || game.definition.bossEnemyKind
+    || game.barricadeVulnerable || !(game.kills > 0)) return false;
+  let ready = 0;
+  for (const fighter of game.fighters) {
+    if (!(fighter.hp > 0) || !fighter.combatReady) continue;
+    if (fighter.side === "zombie") return false;
+    if (fighter.side === "human" && !(fighter.stunned > 0)) ready++;
+  }
+  return ready >= 2;
+}
+
 export function decideAllyIntent({
   missionType = "assault",
   unit = {},
@@ -570,6 +586,16 @@ export function decideAllyIntent({
       reachedIntent: ALLY_AI_INTENTS.HOLD_DEFENSE_LINE,
       reason: "omega-entry", unitX, desiredX, previousIntent, deadband,
       assignedLane: deploymentLane,
+    });
+  }
+
+  if (objectiveActive && objective.regroup && !currentEnemies.length && unit.ranged
+    && unit.kind !== "medic" && objectiveX > unitX) {
+    return resultForDestination({
+      intent: ALLY_AI_INTENTS.ADVANCE_OBJECTIVE,
+      reachedIntent: ALLY_AI_INTENTS.HOLD_DEFENSE_LINE,
+      reason: "regroup-on-clear", unitX, desiredX: objectiveX,
+      previousIntent, deadband, assignedLane: deploymentLane,
     });
   }
 

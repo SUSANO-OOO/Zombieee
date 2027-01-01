@@ -36,6 +36,8 @@ test('declared ref and leaf import alone restore the complete accepted applicati
   ["g.banner = g.deploymentNotice = `出撃枠はすべて使用中（${capacity.limit}/${capacity.limit}）`; g.bannerTime = .9;","g.banner = `出撃枠はすべて使用中（${capacity.limit}/${capacity.limit}）`; g.bannerTime = .9;"],
   ["if (g.deployQueue.length >= 3) { g.banner = g.deploymentNotice = \"出撃待ちの3枠は満員\"; g.bannerTime = .9; }","if (g.deployQueue.length >= 3) { g.banner = \"出撃待ちの3枠は満員\"; g.bannerTime = .9; }"],
   ["g.banner = g.deploymentNotice = `${card.name}、出撃待ち（${g.deployQueue.length}番目）`;","g.banner = `${card.name}、出撃待ち（${g.deployQueue.length}番目）`;"],
+  ["const regroup = canRegroupAtAdvanceLine(g);", "const regroup = true;"],
+  ["x: objectiveX, active: true, regroup", "x: objectiveX, active: true, regroup: false"],
   ["const quickLead = quickGateApproach(g, mission.wave);", "const quickLead = true;"],
   ["alpha: false, desynchronized: false", "alpha: false, desynchronized: true"],
   ["quickLead: quickLead && entry.entryId === firstNewEntryId", "quickLead"],

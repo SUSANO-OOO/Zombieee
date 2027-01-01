@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   ALLY_AI_INTENTS,
   allyCoverReason,
+  canRegroupAtAdvanceLine,
   decideAllyIntent,
   destinationWithinRange,
   mayoBossFlankLane,
@@ -647,6 +648,41 @@ test("TAKUYA defeat never makes the squad ignore a live CRAWLER breach", () => {
   assert.equal(intent.targetId, "late-reinforcement");
   assert.equal(intent.reason, "crawler-under-attack");
   assert.equal(intent.moveDirection, -1);
+});
+
+test("only a ready pair on a cleared early assault regroups during the next entrance", () => {
+  const definition = { missionType: "assault", missionConfig: { v100StageNumber: 8 } };
+  const human = { side: "human", hp: 20, combatReady: true };
+  const incoming = { side: "zombie", hp: 25, combatReady: false };
+  const game = { phase: 1, kills: 1, definition, fighters: [human, human, incoming] };
+  assert.equal(canRegroupAtAdvanceLine(game), true);
+  for (const change of [
+    { kills: 0 }, { phase: 2 }, { barricadeVulnerable: true },
+    { definition: { ...definition, missionConfig: {} } },
+    { definition: { ...definition, bossEnemyKind: "takuya" } },
+    { definition: { ...definition, missionType: "timed-defense" } },
+    { fighters: [human, { ...human, stunned: .2 }] },
+    { fighters: [human, { ...human, hp: 0 }] },
+    { fighters: [human, { ...human, combatReady: false }] },
+    { fighters: [human, human, { ...incoming, combatReady: true }] },
+  ]) assert.equal(canRegroupAtAdvanceLine({ ...game, ...change }), false);
+});
+
+test("shooters use the clear line as a destination without acquiring an early target", () => {
+  const unit = { id: 7, kind: "babayaga", x: 434, lane: 1, range: 158, ranged: true };
+  const objective = { x: 550, active: true, regroup: true };
+  const intent = decideAllyIntent({ unit, objective });
+  assert.equal(intent.destinationX, 550);
+  assert.equal(intent.targetId, null);
+  assert.equal(intent.attackable, false);
+  assert.equal(intent.destinationLane, 1);
+  assert.equal(decideAllyIntent({ unit, objective: { x: 550 } }).destinationX, 434);
+  assert.equal(decideAllyIntent({ unit: { ...unit, kind: "medic" }, objective }).destinationX, 434);
+  assert.equal(decideAllyIntent({ unit: { ...unit, x: 580 }, objective }).destinationX, 580);
+  const enemy = { id: 8, x: 530, lane: 1, hp: 25, strikingAlly: true };
+  const response = decideAllyIntent({ unit, objective, enemies: [enemy] });
+  assert.equal(response.targetId, 8);
+  assert.equal(response.destinationX, 434);
 });
 
 test("deadband absorbs small target jitter instead of reversing direction every tick", () => {
