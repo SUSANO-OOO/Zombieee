@@ -43,10 +43,10 @@ test('S14 at the input cutoff keeps its frame boundary and requires the committe
       __V177_READ_NORMAL_FRAMES__(owner,op){assert.equal(owner,'owner');assert.equal(op,'stop');return ++stops;},
     });
     const end=await captureRepresentativeEnd({evaluate,async waitForFunction(ready){
-      waits++;assert.equal(stops,1);assert.equal(ready(),false);
+      waits++;assert.equal(stops,1);assert.equal(evaluate(ready),false);
       if(stuck)throw new Error('result timeout');
-      phase='result';assert.equal(ready(),false);busy=false;assert.equal(ready(),false);
-      pending='false';save=row.finalSave;assert.equal(ready(),true);
+      phase='result';assert.equal(evaluate(ready),false);busy=false;assert.equal(evaluate(ready),false);
+      pending='false';save=row.finalSave;assert.equal(evaluate(ready),true);
       if(reopened)phase='battle';
     }},'owner');
     assert.equal(waits,live.over?1:0);assert.equal(stops,1);assert.equal(end.frames,1);
