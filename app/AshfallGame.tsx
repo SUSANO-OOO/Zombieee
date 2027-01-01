@@ -70,7 +70,7 @@ import {
   queueBattleBark,
   queueScriptedBattleBarkCue,
 } from "./battleBarks.js";
-import { allyCoverReason, decideAllyIntent } from "./allyAi.js";
+import { allyCoverReason, canRegroupAtAdvanceLine, decideAllyIntent } from "./allyAi.js";
 import {
   advanceNavigationRecovery,
   allyAiProfileFor,
@@ -22134,6 +22134,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
           fighter.nextLaneDecisionAt = assignment.nextLaneDecisionAt;
         }
 
+        const regroup = canRegroupAtAdvanceLine(g);
         const movementStageGeometry = stageGeometryFor(g.definition.stageId, activeStageViewportId);
         const actualXDeltaByFighterId = new Map<number, number>();
         const incomingBoss = g.definition.missionConfig.v100StageNumber === 30
@@ -23448,7 +23449,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
               assignedLane,
               enemies: intentEnemies,
               incomingBoss,
-              objective: objectiveX === null ? null : { x: objectiveX, active: true },
+              objective: objectiveX === null ? null : { x: objectiveX, active: true, regroup },
               defenseAnchor: { 0: BASE_X + 205, 1: BASE_X + 225, 2: BASE_X + 205 },
               forwardAnchor: { 0: defenseFrontX - 15, 1: defenseFrontX, 2: defenseFrontX - 15 },
               claims: targetClaims,

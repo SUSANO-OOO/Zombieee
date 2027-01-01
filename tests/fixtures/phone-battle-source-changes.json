@@ -1595,6 +1595,18 @@
     [
       "  }, [hud.manualAbilityIcons, hud.bossTelegraphWarning, hud.paintedBossWarningName]);",
       "  }, [hud.manualAbilityIcons, hud.bossTelegraphWarning, hud.paintedBossWarningName, hud.barricadeVulnerable]);"
+    ],
+    [
+      "import { allyCoverReason, decideAllyIntent } from \"./allyAi.js\";",
+      "import { allyCoverReason, canRegroupAtAdvanceLine, decideAllyIntent } from \"./allyAi.js\";"
+    ],
+    [
+      "        const movementStageGeometry = stageGeometryFor(g.definition.stageId, activeStageViewportId);",
+      "        const regroup = canRegroupAtAdvanceLine(g);\n        const movementStageGeometry = stageGeometryFor(g.definition.stageId, activeStageViewportId);"
+    ],
+    [
+      "              objective: objectiveX === null ? null : { x: objectiveX, active: true },",
+      "              objective: objectiveX === null ? null : { x: objectiveX, active: true, regroup },"
     ]
   ],
   "app/manualAbilities.js": [
