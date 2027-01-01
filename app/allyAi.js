@@ -373,8 +373,12 @@ export function decideAllyIntent({
   // The last enemy can be close enough but two lanes away. A free marksman
   // can help a teammate by stepping to center without changing the home lane.
   const last = currentEnemies.length === 1 ? currentEnemies[0] : null;
+  // A defender may sidestep to cover a teammate under fire. A teammate's
+  // target reservation alone must not pull a defender off their post.
+  const defendAlly = missionType === "timed-defense" && last?.strikingAlly
+    && !last.attackingCrawler && !last.threatensBase && unitX <= defenseLimit;
   const supportAcross = last && unit.ranged && unit.allowAdjacentLaneTargets
-    && (missionType === "assault" || missionType === "boss-assault")
+    && (missionType === "assault" || missionType === "boss-assault" || defendAlly)
     && validLane(last.lane) && Math.abs(last.lane - deploymentLane) === 2
     && (last.strikingAlly || last.strikingSelf || claimCount(claims, last.id) > 0);
   if (supportAcross && unit.lane === deploymentLane) {
