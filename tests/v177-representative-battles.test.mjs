@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { UNIT_CONTENT } from '../app/content/unitCatalog.js';
 import { s25FireDeploymentPriorities } from '../scripts/v100-normal-tactical-input.mjs';
 import { createV177RepresentativeBudget } from '../scripts/v177-representative-budget.mjs';
-import { assertRepresentativeBattleObservation, readRepresentativeBattlePhase, V177_REPRESENTATIVE_WINDOW_MS } from '../scripts/v177-representative-battles.mjs';
+import { assertRepresentativeBattleObservation, captureRepresentativeEnd, readRepresentativeBattlePhase, V177_REPRESENTATIVE_WINDOW_MS } from '../scripts/v177-representative-battles.mjs';
 
 test('battle/result phase observation never accepts an absent, ambiguous or unrelated campaign surface',()=>{
   const read=nodes=>vm.runInNewContext('('+readRepresentativeBattlePhase.toString()+')()',{
@@ -29,6 +29,41 @@ function observed(outcome, number = 14) {
     inputs: [{ action: 'deploy' }], snapshots: [{ humans: 2, enemies: 3 }], errors: [], requestAudit: { unexpectedFailures: [] },
     nativeClip: { status: 'recorded', errors: [], bytes: 2048, originalSpeedAccepted: false }, videoBytes: 4096 };
 }
+
+test('S14 at the input cutoff keeps its frame boundary and requires the committed result after the final animation',async()=>{
+  async function trial(outcome,{stuck=false,reopened=false,alreadyResult=false}={}){
+    const row=observed(outcome);
+    let phase=alreadyResult?'result':'battle',busy=true,pending='true',save=row.openingSave,stops=0,waits=0;
+    const live={stageId:row.budget.stageId,running:true,over:outcome!=='observed-window',baseHp:outcome==='lost'?0:760};
+    const evaluate=(fn,arg)=>vm.runInNewContext('('+fn.toString()+')(arg)',{
+      arg,document:{querySelector:s=>s==='.v100-shell'?{dataset:{v100Phase:phase}}:busy,
+        documentElement:{dataset:{pwaSaveMutationPending:pending}}},
+      window:{__ASHFALL_BATTLE_QA__:{getSnapshot:()=>live}},
+      localStorage:{getItem:()=>JSON.stringify(save)},
+      __V177_READ_NORMAL_FRAMES__(owner,op){assert.equal(owner,'owner');assert.equal(op,'stop');return ++stops;},
+    });
+    const end=await captureRepresentativeEnd({evaluate,async waitForFunction(ready){
+      waits++;assert.equal(stops,1);assert.equal(ready(),false);
+      if(stuck)throw new Error('result timeout');
+      phase='result';assert.equal(ready(),false);busy=false;assert.equal(ready(),false);
+      pending='false';save=row.finalSave;assert.equal(ready(),true);
+      if(reopened)phase='battle';
+    }},'owner');
+    assert.equal(waits,live.over?1:0);assert.equal(stops,1);assert.equal(end.frames,1);
+    assert.equal(end.phase,live.over?'result':'battle');
+    assert.equal(end.endedAtBoundary?.over,live.over&&!alreadyResult?true:undefined);
+    const actual={...row,finalSave:JSON.parse(JSON.stringify(end.save)),finalBattle:end.finalBattle,endedAtBoundary:end.endedAtBoundary};
+    assert.equal(assertRepresentativeBattleObservation(actual).observationStatus,outcome);
+    if(end.endedAtBoundary){
+      assert.throws(()=>assertRepresentativeBattleObservation({...actual,outcome:'observed-window'}));
+      assert.throws(()=>assertRepresentativeBattleObservation({...actual,endedAtBoundary:{...live,stageId:'other'}}));
+    }
+  }
+  for(const outcome of ['won','lost','observed-window'])await trial(outcome);
+  await trial('won',{alreadyResult:true});
+  await assert.rejects(trial('lost',{stuck:true}),/result timeout/);
+  await assert.rejects(trial('won',{reopened:true}),/Unsettled representative result/);
+});
 
 test('independent representative observations finish on a real defeat or the bounded window without requiring victory', () => {
   for (const number of [14, 25, 30]) for (const outcome of ['lost', 'won', 'observed-window']) {
