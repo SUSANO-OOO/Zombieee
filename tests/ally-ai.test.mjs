@@ -1137,6 +1137,43 @@ test("S04: an idle marksman steps into the middle before helping across the batt
   }
 });
 
+test("S22: a defender steps across only for a real attack on a nearby ally, then returns to post", () => {
+  const unit = { id: 5, kind: "ranger", x: 533, y: 240, lane: 0, assignedLane: 0, range: 145,
+    ranged: true, allowAdjacentLaneTargets: true };
+  const guard = { id: 1, hp: 245, x: 533, y: 325 };
+  const living = new Map([[guard.id, guard]]);
+  const shield = { id: 2, kind: "red-panther-shield", hp: 182, x: 584, y: 323, lane: 2, bodyRadius: 20,
+    combatReady: true, targetId: guard.id, recentStrike: { time: 32, victimId: guard.id } };
+  const threat = { ...shield, strikingAlly: allyCoverReason(unit, shield, living, 32.2) === "ally" };
+  const input = { unit, missionType: "timed-defense", enemies: [threat], claims: new Map([[2, 1]]),
+    forwardAnchor: 540, defenseAnchor: 371, hasLineOfSight: true };
+  const step = decideAllyIntent(input);
+  assert.equal(step.destinationLane, 1);
+  assert.equal(step.desiredX, unit.x);
+  assert.equal(step.targetId, null);
+  assert.equal(step.attackable, false);
+  assert.equal(step.claimGranted, false);
+  const middle = { ...input, unit: { ...unit, lane: 1, y: 285 }, laneTransitioning: true };
+  const help = decideAllyIntent(middle);
+  assert.equal(help.targetId, shield.id);
+  assert.equal(help.attackable, true);
+  assert.equal(help.assignedLane, 0);
+  assert.equal(decideAllyIntent({ ...middle, hasLineOfSight: false }).targetId, null);
+  const reset = decideAllyIntent({ ...middle, enemies: [] });
+  assert.equal(reset.destinationLane, 0);
+  assert.equal(reset.desiredX, 540);
+  for (const change of [
+    { enemies: [shield] }, { enemies: [{ ...threat, x: 790 }] }, { hasLineOfSight: false },
+    { unit: { ...unit, x: 607 } }, { enemies: [{ ...threat, threatensBase: true }] },
+    { enemies: [{ ...threat, attackingCrawler: true }] },
+    { enemies: [{ ...threat, combatReady: false }] }, { enemies: [{ ...threat, hp: 0 }] },
+    { unit: { ...unit, allowAdjacentLaneTargets: false } }, { missionType: "escort" }, { missionType: "survival" },
+    { enemies: [threat, { ...shield, id: 3, x: 804 }] },
+  ]) assert.equal(decideAllyIntent({ ...input, ...change }).destinationLane, unit.lane);
+  const breach = { ...shield, id: 9, lane: 0, y: 240, attackingCrawler: true };
+  assert.equal(decideAllyIntent({ ...input, enemies: [threat, breach] }).targetId, breach.id);
+});
+
 test("cover fire interrupts an old target while returning to formation but still requires a clear shot", () => {
   const unit = { id: 1, kind: "babayaga", x: 350, y: 100, lane: 0, assignedLane: 1, ranged: true,
     allowAdjacentLaneTargets: true, range: 155 };
