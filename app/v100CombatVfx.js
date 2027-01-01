@@ -96,6 +96,13 @@ export function drawV100Muzzle(ctx,objects,{weapon,elapsed,x,y,tx,ty}){
  ctx.save();ctx.globalAlpha=1;ctx.globalCompositeOperation='lighter';ctx.shadowBlur=0;
  ctx.translate(x,y);ctx.rotate(Math.atan2(ty-y,tx-x));
  ctx.drawImage(image,frame%3*512,Math.floor(frame/3)*512,512,512,-112/512*size,-246/512*size,size,size);
+ // The silencer keeps its small flash. Let the first hot frames also
+ // light the slide and cuff, with the same origin and no second flash.
+ const mist=weapon==='babayaga'&&frame<4&&objects['v100-dust'];
+ if(mist?.complete&&mist.naturalWidth&&mist.naturalHeight){
+  ctx.globalAlpha=.34*(1-frame/4);
+  ctx.drawImage(mist,-33,-13,43,26);
+ }
  ctx.restore();return true;
 }
 const clamp=value=>Math.max(0,Math.min(1,value));
