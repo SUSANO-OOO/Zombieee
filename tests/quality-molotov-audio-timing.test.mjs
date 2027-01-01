@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {createFocusContact} from '../app/focusFire.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -37,6 +38,7 @@ function scenario(stageNumber = 23, target = { x: 320, y: 280, lane: 1 }) {
   return { owner, victim, g, cues, effects, step(dt) {
     g.time += dt;
     vm.runInNewContext(tick, {
+      onFocusedContact: createFocusContact(assert.fail, assert.fail),
       g, owner, dt, previousAbilityPhase: owner.manualAbility.phase, advanceManualAbility, MANUAL_ABILITY_REGISTRY,
       playManualAbilityTimelineCue: (_owner, key, x, receipt) => cues.push({ key, x, receipt, at: g.time }),
       queueAdvancedAbilityPendingOrigin: (_g, _owner, effect) => effects.push(effect),

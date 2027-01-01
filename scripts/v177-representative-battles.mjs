@@ -26,6 +26,31 @@ export function readRepresentativeBattlePhase(){
   if(phase!=='battle'&&phase!=='result')throw new Error('Unexpected representative battle phase: '+phase);
   return phase;
 }
+// Stop observation at the original boundary. An already decided battle can
+// still be showing its victory/defeat animation before committing the result.
+export async function captureRepresentativeEnd(page, frameOwner) {
+  const boundary = await page.evaluate(owner => {
+    const phase = document.querySelector('.v100-shell')?.dataset.v100Phase;
+    if (phase !== 'battle' && phase !== 'result') throw new Error('Missing actual final representative phase');
+    const live = phase === 'battle' ? window.__ASHFALL_BATTLE_QA__?.getSnapshot?.() : null;
+    return { phase, save: JSON.parse(localStorage.getItem('nishijin-campaign-v100')),
+      finalBattle: live ? {stageId:live.stageId,running:live.running,over:live.over,baseHp:live.baseHp} : null,
+      frames: globalThis.__V177_READ_NORMAL_FRAMES__?.(owner,'stop') ?? null };
+  }, frameOwner);
+  if (boundary.phase === 'battle' && boundary.finalBattle?.over !== true) return boundary;
+  // Use the existing result-save wait, without sending another tactical input.
+  await page.waitForFunction(() => document.querySelector('.v100-shell')?.dataset.v100Phase === 'result'
+    && !document.querySelector('.v100-shell[aria-busy="true"]')
+    && document.documentElement.dataset.pwaSaveMutationPending === 'false');
+  const result = await page.evaluate(() => {
+    const phase = document.querySelector('.v100-shell')?.dataset.v100Phase;
+    if (phase !== 'result' || document.querySelector('.v100-shell[aria-busy="true"]')
+      || document.documentElement.dataset.pwaSaveMutationPending !== 'false') throw new Error('Unsettled representative result');
+    return {phase,save:JSON.parse(localStorage.getItem('nishijin-campaign-v100'))};
+  });
+  return {...result, finalBattle:null, frames:boundary.frames, endedAtBoundary:boundary.finalBattle};
+}
+
 export function assertRepresentativeBattleObservation(row) {
   assert.ok([14, 25, 30].includes(row.number));
   const expected = createV177RepresentativeBudget(row.number);
@@ -48,6 +73,11 @@ export function assertRepresentativeBattleObservation(row) {
   assert.equal(row.nativeClip.originalSpeedAccepted, false, 'PTS/full decode review is still required');
   assert.ok(row.videoBytes > 0);
   assert.ok(['observed-window', 'won', 'lost'].includes(row.outcome));
+  if (row.endedAtBoundary) {
+    assert.equal(row.endedAtBoundary.stageId, row.budget.stageId);
+    assert.equal(row.endedAtBoundary.over, true);
+    assert.notEqual(row.outcome, 'observed-window');
+  }
   if (row.outcome === 'observed-window') {
     assert.ok(row.wallElapsedMs >= V177_REPRESENTATIVE_WINDOW_MS);
     assert.equal(row.finalSave.pendingResult, null, 'do not force a result at the observation boundary');
@@ -208,15 +238,8 @@ async function main() {
           await page.waitForTimeout(300);
         }
         row.wallElapsedMs = Date.now() - started;
-        if (await phaseAt() === 'result') await page.waitForFunction(() => !document.querySelector('.v100-shell[aria-busy="true"]') && document.documentElement.dataset.pwaSaveMutationPending === 'false');
-        const end = await page.evaluate(owner => {
-          const phase=document.querySelector('.v100-shell')?.dataset.v100Phase;
-          if(phase!=='battle'&&phase!=='result')throw new Error('Missing actual final representative phase');
-          const live=phase==='battle'?window.__ASHFALL_BATTLE_QA__?.getSnapshot?.():null;
-          return{phase,save:JSON.parse(localStorage.getItem('nishijin-campaign-v100')),
-            finalBattle:live?{stageId:live.stageId,running:live.running,over:live.over,baseHp:live.baseHp}:null,
-            frames:globalThis.__V177_READ_NORMAL_FRAMES__?.(owner,'stop')??null};
-        },frameOwner);
+        const end = await captureRepresentativeEnd(page, frameOwner);
+        if (end.endedAtBoundary) row.endedAtBoundary = end.endedAtBoundary;
         await frameCapture.record(end.frames);row.framePerformance=await frameCapture.finish();
         row.finalSave = end.save;
         row.finalBattle=end.finalBattle;

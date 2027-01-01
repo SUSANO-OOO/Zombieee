@@ -1451,6 +1451,150 @@
     [
       "              && allyIntent.targetId === null\n              && allyIntent.reason !== \"crawler-under-attack\") {",
       "              && allyIntent.targetId === null\n              && allyIntent.reason !== \"omega-entry\"\n              && allyIntent.reason !== \"crawler-under-attack\") {"
+    ],
+    [
+      "import { combatApproachSpeed } from \"./combatApproach.js\";\n",
+      "import { combatApproachSpeed, meleeChaseStep } from \"./combatApproach.js\";\n"
+    ],
+    [
+      "import { rememberV177HitStrength, v177HitReactionStrength, v177HitReactionState } from \"./v177HitReaction.js\";\n",
+      "import { rememberV177HitStrength, v177HitReactionStrength, v177HitReactionState } from \"./v177HitReaction.js\";\nimport { focusTapTarget, toggleFocusFire, focusedEnemyId, createFocusContact, focusFireView, teamImpactSample } from \"./focusFire.js\";\nimport { drawFocusFire } from \"./focusFireVfx.js\";\n"
+    ],
+    [
+      "type PointerGestureState = { blocked: boolean; rejected: boolean; captureTarget: HTMLCanvasElement | null };\n",
+      "type PointerGestureState = { blocked: boolean; rejected: boolean; captureTarget: HTMLCanvasElement | null;\n  focusTap?: { x: number; y: number; world: Game; targetId: number } };\n"
+    ],
+    [
+      "    : baseAnimationSample;\n",
+      "    : baseAnimationSample;\n  if (options.v100AuthoredPresentation && !authoredPoseOwned && f.side === \"zombie\") {\n    animationSample = teamImpactSample(animationSample, options.world, f, direction);\n  }\n"
+    ],
+    [
+      "  drawBattlePresentationEffects(ctx, g, graphicsProfile.effectDensity, stageObjects);\n",
+      "  drawBattlePresentationEffects(ctx, g, graphicsProfile.effectDensity, stageObjects);\n  drawFocusFire(ctx, g, v102GoreBodyHeight, graphicsProfile.effectDensity);\n"
+    ],
+    [
+      "          supportGauge: g.supportGauge,\n",
+      "          supportGauge: g.supportGauge,\n          focusFire: focusFireView(g),\n"
+    ],
+    [
+      "  const triggerDrumAt = useCallback((x: number, y: number) => {\n",
+      "  const triggerDrumAt = useCallback((x: number, y: number, allowEnemyTap = false) => {\n"
+    ],
+    [
+      "      playUiOperationCue(\"reject\", \"drum:no-target\");\n",
+      "      if (!allowEnemyTap) playUiOperationCue(\"reject\", \"drum:no-target\");\n"
+    ],
+    [
+      "    if (gesture?.blocked) return;\n",
+      "    if (gesture?.blocked) return;\n    if (gesture?.focusTap && (Math.hypot(event.clientX - gesture.focusTap.x, event.clientY - gesture.focusTap.y) > 14\n        || selectedActionRef.current || isBattleSaveBoundaryActive())) {\n      gesture.blocked = true;\n      return;\n    }\n"
+    ],
+    [
+      "    if (!selectedActionRef.current) return;\n",
+      "    if (!selectedActionRef.current) {\n      const world = gameRef.current;\n      if (!event.isPrimary || event.button !== 0 || !world.running || world.paused || world.over\n          || !world.definition.missionConfig.v100StageNumber || world.survivalRun) return;\n      const enemy = focusTapTarget(world.fighters, pointerWorldPosition(event), v102GoreBodyHeight, canvasTransformRef.current.scale);\n      if (enemy) pointerGestureStateRef.current.set(event.pointerId, {\n        blocked: false, rejected: false, captureTarget: null,\n        focusTap: { x: event.clientX, y: event.clientY, world, targetId: enemy.id },\n      });\n      return;\n    }\n"
+    ],
+    [
+      "  }, [cleanupBattlefieldPointerGesture, handleBattlefieldPointerMove, isBattleSaveBoundaryActive, rejectBattleSaveBoundary]);\n",
+      "  }, [cleanupBattlefieldPointerGesture, handleBattlefieldPointerMove, isBattleSaveBoundaryActive, pointerWorldPosition, rejectBattleSaveBoundary]);\n"
+    ],
+    [
+      "    if (!g.running || g.paused || g.over) return;\n",
+      "    if (!g.running || g.paused || g.over) return;\n    const tap = gesture?.focusTap;\n    if (tap && (tap.world !== g || selectedActionRef.current || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 14)) return;\n"
+    ],
+    [
+      "      triggerDrumAt(x, y);\n",
+      "      if (triggerDrumAt(x, y, Boolean(tap)) || !tap) return;\n      const enemy = g.fighters.find(f => f.id === tap.targetId);\n      if (!enemy) return;\n      const order = toggleFocusFire(g, enemy);\n      if (order) {\n        playProductionCue(\"v100-story-latch\", enemy.x, { priority: 73, playbackRate: order === \"focus\" ? 1.24 : .78,\n          volume: .85, instanceKey: \"focus-order\", maxInstances: 1, cooldownMs: 120 });\n        addDamageText(g, enemy.x, fighterHealthBarWorldY(enemy) - 8, order === \"focus\" ? \"集中攻撃\" : \"解除\", .82, \"#ffce78\");\n      }\n"
+    ],
+    [
+      "  }, [cleanupBattlefieldPointerGesture, executeSelected, isBattleSaveBoundaryActive, pointerWorldPosition, rejectBattleSaveBoundary, triggerDrumAt, triggerKuromeEmergencyEvadeAt]);\n",
+      "  }, [cleanupBattlefieldPointerGesture, executeSelected, isBattleSaveBoundaryActive, playProductionCue, pointerWorldPosition, rejectBattleSaveBoundary, triggerDrumAt, triggerKuromeEmergencyEvadeAt]);\n"
+    ],
+    [
+      "    let awaitingFirstPaint = externalSessionActive;",
+      "    const onFocusedContact = createFocusContact(v102GoreBodyHeight, playProductionCue);\n    let awaitingFirstPaint = externalSessionActive;"
+    ],
+    [
+      "              noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n",
+      "              noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n              onFocusedContact(g, target, owner.id, damage);\n"
+    ],
+    [
+      "                noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n",
+      "                noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n                onFocusedContact(g, target, owner.id, damage);\n"
+    ],
+    [
+      "                target.hp = Math.max(0, target.hp - definition.impactDamage);\n                noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n",
+      "                target.hp = Math.max(0, target.hp - definition.impactDamage);\n                noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n                onFocusedContact(g, target, owner.id, damage);\n"
+    ],
+    [
+      "              const hpBefore = target.hp;\n              const damage = Math.min(target.hp, definition.impactDamage);\n              target.hp = Math.max(0, target.hp - definition.impactDamage);\n              noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n",
+      "              const hpBefore = target.hp;\n              const damage = Math.min(target.hp, definition.impactDamage);\n              target.hp = Math.max(0, target.hp - definition.impactDamage);\n              noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n              onFocusedContact(g, target, owner.id, damage);\n"
+    ],
+    [
+      "                  || !targetIds.has(String(target.id))) continue;\n                const hpBefore = target.hp;\n                const damage = Math.min(target.hp, strike);\n                target.hp = Math.max(0, target.hp - strike);\n                noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n",
+      "                  || !targetIds.has(String(target.id))) continue;\n                const hpBefore = target.hp;\n                const damage = Math.min(target.hp, strike);\n                target.hp = Math.max(0, target.hp - strike);\n                noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n                onFocusedContact(g, target, owner.id, damage);\n"
+    ],
+    [
+      "              for (const target of affected) {\n                const damage = Math.min(target.hp, definition.impactDamage);\n                target.hp = Math.max(0, target.hp - definition.impactDamage);\n                noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n",
+      "              for (const target of affected) {\n                const damage = Math.min(target.hp, definition.impactDamage);\n                target.hp = Math.max(0, target.hp - definition.impactDamage);\n                noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n                onFocusedContact(g, target, owner.id, damage);\n"
+    ],
+    [
+      "              });\n              for (const target of affected) {\n                const damage = Math.min(target.hp, definition.impactDamage);\n                target.hp = Math.max(0, target.hp - definition.impactDamage);\n                noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n",
+      "              });\n              for (const target of affected) {\n                const damage = Math.min(target.hp, definition.impactDamage);\n                target.hp = Math.max(0, target.hp - definition.impactDamage);\n                noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n                onFocusedContact(g, target, owner.id, damage);\n"
+    ],
+    [
+      "                target.hp = Math.max(0, target.hp - impactDamage);\n                noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n",
+      "                target.hp = Math.max(0, target.hp - impactDamage);\n                noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n                onFocusedContact(g, target, owner.id, damage);\n"
+    ],
+    [
+      "              target.hp = Math.max(0, target.hp - strikeDamage);\n              noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n",
+      "              target.hp = Math.max(0, target.hp - strikeDamage);\n              noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n              onFocusedContact(g, target, owner.id, damage);\n"
+    ],
+    [
+      "              noteV102GoreImpact(g,splashTarget,{weapon:hit.weapon,originX:hit.originX,originY:hit.originY,damage:appliedSplash});\n",
+      "              noteV102GoreImpact(g,splashTarget,{weapon:hit.weapon,originX:hit.originX,originY:hit.originY,damage:appliedSplash});\n              onFocusedContact(g, splashTarget, hit.sourceId, appliedSplash);\n"
+    ],
+    [
+      "          noteV102GoreImpact(g,target,{weapon:hit.weapon,originX:hit.originX,originY:hit.originY,damage:appliedDamage});\n",
+      "          noteV102GoreImpact(g,target,{weapon:hit.weapon,originX:hit.originX,originY:hit.originY,damage:appliedDamage});\n          onFocusedContact(g, target, hit.sourceId, appliedDamage);\n"
+    ],
+    [
+      "        const targetClaims = new Map<number, number>();\n",
+      "        const targetClaims = new Map<number, number>();\n        const focusId = focusedEnemyId(g);\n"
+    ],
+    [
+      "                strikingAlly: cover === \"ally\",\n",
+      "                strikingAlly: cover === \"ally\",\n                focused: enemy.id === focusId,\n"
+    ],
+    [
+      "          } else if (target && distance <= normalAttackReach(f, target)) {\n",
+      "          } else if (target && distance <= normalAttackReach(f, target)) {\n            const stepIn = meleeChaseStep(f, target, normalAttackReach(f, target), humanMovementSpeed, dt, humanMinX);\n"
+    ],
+    [
+      "            if (f.cooldown <= 0) {\n",
+      "            if (stepIn > 0) {\n              f.x -= stepIn;\n              f.aiMoveDirection = -1;\n            } else if (f.cooldown <= 0) {\n"
+    ],
+    [
+      "              if(appliedAttack.targetDamage>0)noteV102GoreImpact(g,target,{weapon:f.kind,originX:f.x,originY:f.y,damage:appliedAttack.targetDamage});\n",
+      "              if(appliedAttack.targetDamage>0)noteV102GoreImpact(g,target,{weapon:f.kind,originX:f.x,originY:f.y,damage:appliedAttack.targetDamage});\n              onFocusedContact(g, target, f.id, appliedAttack.targetDamage);\n"
+    ],
+    [
+      "          noteV102GoreImpact(g,target,{weapon:owner.kind,originX:waveEvent.originX,originY:waveEvent.originY,damage});\n",
+      "          noteV102GoreImpact(g,target,{weapon:owner.kind,originX:waveEvent.originX,originY:waveEvent.originY,damage});\n          onFocusedContact(g, target, owner.id, damage);\n"
+    ],
+    [
+      "  const isSurvivalBattle = screen === \"battle\" && survivalHud !== null;\n",
+      "  const isSurvivalBattle = screen === \"battle\" && survivalHud !== null;\n  const focusView = screen === \"battle\" ? focusFireView(gameRef.current) : null;\n  const showFocusHint = screen === \"battle\" && !isSurvivalBattle && !selectedAction\n    && Boolean(gameRef.current.definition.missionConfig.v100StageNumber)\n    && (focusView || (hud.summonedCount > 0 && !gameRef.current.barricadeVulnerable && hud.wave <= 2));\n"
+    ],
+    [
+      "            <div className=\"battle-objective objective\">\n",
+      "            <div className=\"battle-objective objective\">\n              {showFocusHint && <span className=\"focus-fire-hint\" data-impact={Boolean(focusView?.impact)}>{focusView?.impact\n                ? focusView.impact.amount ? `連携！ 支援＋${focusView.impact.amount}` : \"連携！\"\n                : focusView?.id != null ? focusView.paid ? \"再タップで解除\" : \"2人で当てて連携\"\n                  : \"敵タップで集中攻撃\"}</span>}\n"
+    ],
+    [
+      "querySelectorAll('.manual-ability-ready')",
+      "querySelectorAll('.manual-ability-ready,.barrier-health')"
+    ],
+    [
+      "  }, [hud.manualAbilityIcons, hud.bossTelegraphWarning, hud.paintedBossWarningName]);",
+      "  }, [hud.manualAbilityIcons, hud.bossTelegraphWarning, hud.paintedBossWarningName, hud.barricadeVulnerable]);"
     ]
   ],
   "app/manualAbilities.js": [

@@ -264,6 +264,9 @@ function selectEnemy({
       urgentDefense,
       retaliation,
       coveringFire,
+      // A field order breaks ordinary target preference. It must never
+      // pull a fighter past an immediate threat or make an illegal shot.
+      focused: enemy.focused === true && attackable,
       attackable,
       overlapping,
       contact,
@@ -281,6 +284,7 @@ function selectEnemy({
       : 0)
     || Number(right.overlapping) - Number(left.overlapping)
     || Number(right.contact) - Number(left.contact)
+    || Number(right.focused) - Number(left.focused)
     || Number(right.blocksPath) - Number(left.blocksPath)
     || Number(right.attackable) - Number(left.attackable)
     || Number(right.retaliation) - Number(left.retaliation)

@@ -16,7 +16,8 @@ html[data-pwa-ui-materials="ready"] .v100-battle-briefing { --v100-briefing-mate
 .v100-battle-briefing button:focus-visible { outline:2px solid #ad522d; outline-offset:2px; }
 .v100-briefing-page { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 3px 3px; scrollbar-color:#69734f #c9ba97; font-size:15px; line-height:1.55; }
 .v100-briefing-page:focus-visible { outline:2px solid #637447; outline-offset:-2px; }
-.v100-battle-instructions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; list-style:none; margin:0; padding:0; }
+.v100-battle-instructions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; list-style:none; margin:0; padding:0; }
+.v100-battle-instructions li:nth-child(4) { border-top-color:#a45820; }
 .v100-battle-instructions li { position:relative; min-width:0; padding:10px 12px 12px; border:1px solid #82785880; border-top:4px solid #6d7c53; background:#f3e7c75e; box-shadow:inset 0 1px #fff7dd80; }
 .v100-battle-instructions li:nth-child(2) { border-top-color:#ac683c; }
 .v100-battle-instructions li:nth-child(3) { border-top-color:#637a78; }

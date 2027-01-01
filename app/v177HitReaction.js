@@ -20,6 +20,15 @@ export function v177HitReactionStrength(actor, world) {
   return Math.max(knock(actor), active(actor) && key ? impactStrengths.get(key) ?? 0 : 0);
 }
 
+// Use the heavy articulated reaction without adding physical displacement,
+// changing the AI's next action or overriding an enemy's death animation.
+export function rememberTeamImpact(actor, world) {
+  if (!(actor.hp > 0)) return;
+  actor.flash = Math.max(actor.flash ?? 0, .22);
+  const key = v177JointActorKey(actor, world);
+  impactStrengths.set(key, Math.max(12, impactStrengths.get(key) ?? 0, knock(actor)));
+}
+
 export function v177HitReactionState(actor, world) {
   return v177HitReactionStrength(actor, world) >= 12 ? 'hit-heavy' : 'hit-light';
 }
