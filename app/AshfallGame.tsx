@@ -35,8 +35,8 @@ import { rememberV177CorpseJointPose, pruneV177CorpseJointPoses, v177LiveJointGr
 import { rememberV177HumanCorpsePaint, pruneV177HumanCorpsePaints, v177HumanCorpsePresentation, drawV177HumanCorpsePaint, V177_CONTINUOUS_HUMAN_CORPSE_KINDS } from "./v177HumanCorpsePresentation.js";
 import {rememberV177BossCorpsePaint,pruneV177BossCorpsePaints,v177BossCorpsePresentation,drawV177BossCorpsePaint,V177_CONTINUOUS_BOSS_CORPSE_KINDS} from "./v177BossCorpsePresentation.js";
 import { pruneV177JointActorHistory, v177JointActorKey, recordV177JointBodyCorrection, recordV177JointBodyShift } from "./v177JointActorHistory.js";
-import { rememberV177HitStrength, rememberTeamImpact, v177HitReactionStrength, v177HitReactionState } from "./v177HitReaction.js";
-import { focusTapTarget, toggleFocusFire, focusedEnemyId, creditFocusedHit, focusFireView, teamImpactSample } from "./focusFire.js";
+import { rememberV177HitStrength, v177HitReactionStrength, v177HitReactionState } from "./v177HitReaction.js";
+import { focusTapTarget, toggleFocusFire, focusedEnemyId, createFocusContact, focusFireView, teamImpactSample } from "./focusFire.js";
 import { drawFocusFire } from "./focusFireVfx.js";
 import { rememberV177TurnedCorpsePaint, rememberV177TurnedBirth, v177TurnedGetupDirection,
   v177TurnedGetupPose, readV177TurnedBirthPresentation, pruneV177TurnedCorpsePaints } from "./v177TurnedGetupPresentation.js";
@@ -10196,11 +10196,11 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     if (!canvas) return;
     const bounds = canvas.getBoundingClientRect();
     abilityNameObstaclesRef.current = [...manualAbilityObstacleRects(canvas),
-      ...[...(canvas.closest('.game-frame')?.querySelectorAll('.manual-ability-ready') ?? [])].map(element => {
+      ...[...(canvas.closest('.game-frame')?.querySelectorAll('.manual-ability-ready,.barrier-health') ?? [])].map(element => {
         const rect = element.getBoundingClientRect();
         return {ownerId:null,x:rect.left-bounds.left,y:rect.top-bounds.top,width:rect.width,height:rect.height};
       })];
-  }, [hud.manualAbilityIcons, hud.bossTelegraphWarning, hud.paintedBossWarningName]);
+  }, [hud.manualAbilityIcons, hud.bossTelegraphWarning, hud.paintedBossWarningName, hud.barricadeVulnerable]);
 
   // All battle operations must re-check the save boundary at handler time.
   // React state can lag one render behind a save effect, so this ref is also
@@ -20001,6 +20001,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     // false.  When the failed-only retry completes this effect is recreated
     // against the same game state and the production renderer starts normally.
     if (screen !== "battle" || !assetsReady || assetError) return undefined;
+    const onFocusedContact = createFocusContact(v102GoreBodyHeight, playProductionCue);
     let awaitingFirstPaint = externalSessionActive;
     let contextLost = false;
     let frame: number | null = null;
@@ -20015,19 +20016,6 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
       runtimePerformanceRef.current.rafRequests += 1;
       frame = requestAnimationFrame(loop);
     };
-    const onFocusedContact = (g: Game, target: Fighter, sourceId: number | string | null | undefined, damage: number) => {
-      if (target.id !== focusedEnemyId(g) || isKuromeClone(target)) return;
-      const hit = creditFocusedHit(g, target, sourceId, damage, v102GoreBodyHeight);
-      if (!hit) return;
-      rememberTeamImpact(target, g);
-      const hard = v104ContactIsHard(target.kind);
-      playProductionCue(hard ? "v104-armor-hit" : "v100-body-fall", hit.x, {
-        volume: .82, playbackRate: hard ? .81 : .92, durationSeconds: .26, priority: 79,
-        cooldownMs: 120, instanceKey: "focus-body", maxInstances: 1 });
-      playProductionCue("v100-story-glass", hit.x, { volume: .8, playbackRate: 1.32, priority: 81,
-        cooldownMs: 120, instanceKey: "focus-break", maxInstances: 1 });
-    };
-
     const loop = (now: number) => {
       const cpuEntryAt = fighterRenderAuditEnabled ? performance.now() : null;
       frame = null;

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {createFocusContact} from "../app/focusFire.js";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
 import {V100_AUDIO_MANIFEST,V099_MANUAL_ABILITY_AUDIO_CONTRACTS} from "../app/productionAudio.js";
@@ -1365,6 +1366,7 @@ async function actualManualBurstHarness() {
   await mixer.preloadAssets(Object.values(contract.timeline));
   const requests = [], pending = [];
   const scope = {V099_MANUAL_ABILITY_AUDIO_CONTRACTS, MANUAL_ABILITY_REGISTRY, UNIT_ROLE_TUNING,
+    onFocusedContact:createFocusContact(assert.fail,assert.fail),
     owner:{id:7,kind:'gunner',x:200,y:280,manualAbility:{activationId:4}},
     g:{fighters:[{id:9,side:'zombie',hp:10000,x:400,y:280,combatReady:true,suppressionStacks:0,suppressedRemaining:0,flash:0,knock:0}],
       definition:{missionConfig:{v100StageNumber:23}},flashOverlay:0},

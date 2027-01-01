@@ -15,6 +15,23 @@ function caster(){return {id:1,kind:'brawler',side:'human',hp:100,combatReady:tr
   manualAbility:beginManualAbility(createManualAbilityRuntime('brawler'),{targetId:9,x:240,y:300,direction:1}).runtime};}
 const victim=()=>({id:9,side:'zombie',hp:1000,combatReady:true,bodyRadius:16,x:240,y:300});
 
+test('the hospital objective keeps a running enemy warning out of the top right as the panel grows',()=>{
+  const row={name:'後方侵入',headX:594,headY:94,owner:{y:160}};
+  const options={width:844,height:390,fontSize:22,measure:text=>text.length*22};
+  const [free]=layoutV105AbilityNames([row],options);
+  const panel={x:591,y:57,width:236,height:40};
+  const overlaps=label=>label.x+label.width/2>panel.x&&label.x-label.width/2<panel.x+panel.width
+    &&label.y+label.height/2>panel.y&&label.y-label.height/2<panel.y+panel.height;
+  assert.ok(overlaps(free));
+  let lastPaint=free;
+  for(const height of [40,57]){
+    panel.height=height;
+    [lastPaint]=layoutV105AbilityNames([{...row,lastPaint}],{...options,obstacles:[panel]});
+    assert.equal(overlaps(lastPaint),false);
+    assert.equal(lastPaint.name,row.name);
+  }
+});
+
 test('ability names read display geometry only while a live label is actually painted',()=>{
   const owner=caster(),world={time:1,fighters:[owner]},paint=[];let geometryReads=0;
   const ctx={save(){},restore(){},measureText:text=>({width:text.length*20}),fillText(text,x,y){paint.push({text,x,y,font:this.font,alpha:this.globalAlpha});}};

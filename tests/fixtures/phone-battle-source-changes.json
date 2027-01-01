@@ -1458,7 +1458,7 @@
     ],
     [
       "import { rememberV177HitStrength, v177HitReactionStrength, v177HitReactionState } from \"./v177HitReaction.js\";\n",
-      "import { rememberV177HitStrength, rememberTeamImpact, v177HitReactionStrength, v177HitReactionState } from \"./v177HitReaction.js\";\nimport { focusTapTarget, toggleFocusFire, focusedEnemyId, creditFocusedHit, focusFireView, teamImpactSample } from \"./focusFire.js\";\nimport { drawFocusFire } from \"./focusFireVfx.js\";\n"
+      "import { rememberV177HitStrength, v177HitReactionStrength, v177HitReactionState } from \"./v177HitReaction.js\";\nimport { focusTapTarget, toggleFocusFire, focusedEnemyId, createFocusContact, focusFireView, teamImpactSample } from \"./focusFire.js\";\nimport { drawFocusFire } from \"./focusFireVfx.js\";\n"
     ],
     [
       "type PointerGestureState = { blocked: boolean; rejected: boolean; captureTarget: HTMLCanvasElement | null };\n",
@@ -1509,8 +1509,8 @@
       "  }, [cleanupBattlefieldPointerGesture, executeSelected, isBattleSaveBoundaryActive, playProductionCue, pointerWorldPosition, rejectBattleSaveBoundary, triggerDrumAt, triggerKuromeEmergencyEvadeAt]);\n"
     ],
     [
-      "    };\n",
-      "    };\n    const onFocusedContact = (g: Game, target: Fighter, sourceId: number | string | null | undefined, damage: number) => {\n      if (target.id !== focusedEnemyId(g) || isKuromeClone(target)) return;\n      const hit = creditFocusedHit(g, target, sourceId, damage, v102GoreBodyHeight);\n      if (!hit) return;\n      rememberTeamImpact(target, g);\n      playProductionCue(\"weapon-melee-impact\", hit.x, { volume: .82, playbackRate: .76, priority: 79,\n        cooldownMs: 120, instanceKey: \"focus-body\", maxInstances: 1 });\n      playProductionCue(\"v100-story-glass\", hit.x, { volume: .8, playbackRate: 1.32, priority: 81,\n        cooldownMs: 120, instanceKey: \"focus-break\", maxInstances: 1 });\n    };\n\n"
+      "    let awaitingFirstPaint = externalSessionActive;",
+      "    const onFocusedContact = createFocusContact(v102GoreBodyHeight, playProductionCue);\n    let awaitingFirstPaint = externalSessionActive;"
     ],
     [
       "              noteV102GoreImpact(g,target,{weapon:owner.kind,originX:owner.x,originY:owner.y,damage});\n",
@@ -1589,8 +1589,12 @@
       "            <div className=\"battle-objective objective\">\n              {showFocusHint && <span className=\"focus-fire-hint\" data-impact={Boolean(focusView?.impact)}>{focusView?.impact\n                ? focusView.impact.amount ? `連携！ 支援＋${focusView.impact.amount}` : \"連携！\"\n                : focusView?.id != null ? focusView.paid ? \"再タップで解除\" : \"2人で当てて連携\"\n                  : \"敵タップで集中攻撃\"}</span>}\n"
     ],
     [
-      "      playProductionCue(\"weapon-melee-impact\", hit.x, { volume: .82, playbackRate: .76, priority: 79,\n",
-      "      const hard = v104ContactIsHard(target.kind);\n      playProductionCue(hard ? \"v104-armor-hit\" : \"v100-body-fall\", hit.x, {\n        volume: .82, playbackRate: hard ? .81 : .92, durationSeconds: .26, priority: 79,\n"
+      "querySelectorAll('.manual-ability-ready')",
+      "querySelectorAll('.manual-ability-ready,.barrier-health')"
+    ],
+    [
+      "  }, [hud.manualAbilityIcons, hud.bossTelegraphWarning, hud.paintedBossWarningName]);",
+      "  }, [hud.manualAbilityIcons, hud.bossTelegraphWarning, hud.paintedBossWarningName, hud.barricadeVulnerable]);"
     ]
   ],
   "app/manualAbilities.js": [

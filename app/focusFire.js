@@ -1,4 +1,7 @@
 import { SUPPORT_GAUGE_MAX } from "./gameRules.js";
+import { isKuromeClone } from "./kuromeBoss.js";
+import { v104ContactIsHard } from "./v104CombatAudio.js";
+import { rememberTeamImpact } from "./v177HitReaction.js";
 
 // Orders are scoped to one battle. Effects may replace Fighter objects, so
 // use their stable IDs. Only the existing support meter survives a checkpoint.
@@ -90,6 +93,21 @@ export function creditFocusedHit(world, victim, sourceId, damage, heightFor) {
   order.impact = impact;
   lock.lead = null;
   return impact;
+}
+
+export function createFocusContact(heightFor, playCue) {
+  return (world, target, sourceId, damage) => {
+    if (target.id !== focusedEnemyId(world) || isKuromeClone(target)) return;
+    const hit = creditFocusedHit(world, target, sourceId, damage, heightFor);
+    if (!hit) return;
+    rememberTeamImpact(target, world);
+    const hard = v104ContactIsHard(target.kind);
+    playCue(hard ? "v104-armor-hit" : "v100-body-fall", hit.x, {
+      volume: .82, playbackRate: hard ? .81 : .92, durationSeconds: .26, priority: 79,
+      cooldownMs: 120, instanceKey: "focus-body", maxInstances: 1 });
+    playCue("v100-story-glass", hit.x, { volume: .8, playbackRate: 1.32, priority: 81,
+      cooldownMs: 120, instanceKey: "focus-break", maxInstances: 1 });
+  };
 }
 
 export function focusFireView(world) {

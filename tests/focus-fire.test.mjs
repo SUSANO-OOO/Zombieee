@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { decideAllyIntent } from "../app/allyAi.js";
 import { retainedTargetDuringRetarget } from "../app/combatAiProfiles.js";
-import { creditFocusedHit, focusTapTarget, focusedEnemyId, focusFireView, toggleFocusFire, teamImpactSample } from "../app/focusFire.js";
+import { createFocusContact, creditFocusedHit, focusTapTarget, focusedEnemyId, focusFireView, toggleFocusFire, teamImpactSample } from "../app/focusFire.js";
 import { V177_JOINT_ATLASES, v177GroundedJointPose, v177JointPose } from "../app/v177JointPresentation.js";
 import { rememberTeamImpact, v177HitReactionState } from "../app/v177HitReaction.js";
 import { meleeChaseStep } from "../app/combatApproach.js";
@@ -76,6 +76,27 @@ test("a phone tap follows the visible enemy torso, never a friendly, a gate or e
     g.fighters[3] = { ...crusher, ...change };
     assert.equal(tap(336,254), walker);
     assert.equal(toggleFocusFire(g, g.fighters[3]), null);
+  }
+});
+
+test("the live contact handler only reacts to two different contributors on a real marked body", () => {
+  for (const [kind, cue] of [["walker","v100-body-fall"],["crusher","v104-armor-hit"],["kurome",null]]) {
+    const {g, crusher} = encounter();
+    crusher.kind = kind;
+    if (kind === "kurome") crusher.summonSource = "kurome-clone";
+    const played = [];
+    const contact = createFocusContact(height, (name, x) => played.push([name,x]));
+    contact(g, crusher, 5, 10);
+    toggleFocusFire(g, crusher);
+    contact(g, crusher, 6, 10);
+    contact(g, crusher, 6, 10);
+    contact(g, crusher, 5, 0);
+    assert.deepEqual(played, []);
+    contact(g, crusher, 5, 10);
+    contact(g, crusher, 6, 10);
+    assert.deepEqual(played, cue ? [[cue,crusher.x],["v100-story-glass",crusher.x]] : []);
+    assert.equal(g.supportGauge, cue ? 68 : 63);
+    assert.equal(crusher.flash, cue ? .22 : undefined);
   }
 });
 

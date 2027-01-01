@@ -24,7 +24,7 @@ export function v177HitReactionStrength(actor, world) {
 // changing the AI's next action or overriding an enemy's death animation.
 export function rememberTeamImpact(actor, world) {
   if (!(actor.hp > 0)) return;
-  actor.flash = Math.max(actor.flash, .22);
+  actor.flash = Math.max(actor.flash ?? 0, .22);
   const key = v177JointActorKey(actor, world);
   impactStrengths.set(key, Math.max(12, impactStrengths.get(key) ?? 0, knock(actor)));
 }

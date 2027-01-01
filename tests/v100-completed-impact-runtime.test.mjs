@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {createFocusContact} from "../app/focusFire.js";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
@@ -124,6 +125,7 @@ function runContact(mode, options = {}) {
   const goreStep=options.gore?beginV102GoreStep(Object.assign(g,{definition:{missionConfig:{v100StageNumber:1}},corpses:[]})):null;
   const record = (kind) => (...args) => { effects.push([kind, ...args]); };
   const context = {
+    onFocusedContact: createFocusContact(assert.fail, assert.fail),
     battleVoiceReady,
     v104EnemyContactAudio,
     noteV102GoreImpact,
