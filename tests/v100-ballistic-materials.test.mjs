@@ -143,7 +143,7 @@ test('the actual immediate enemy-shot emitter paints its committed target at onc
  }
 });
 
-test('the immediate enemy fix retains the previously observed ally paint exactly through flight, casing release and impact',()=>{
+test('ally flight and impact retain the previous paint with only the new suppressed ejection trajectory',()=>{
  const previous=execFileSync('git',['show','ac20bfa9c276be2b6f9f8bf175b78fcdd23921b1:app/v100BallisticVfx.js'],{encoding:'utf8'});
  const executable=ts.transpileModule(previous,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
  const scope={exports:{},require(name){
@@ -152,8 +152,19 @@ test('the immediate enemy fix retains the previously observed ally paint exactly
  }};
  runInNewContext(executable,scope);
  for(const kind of ['babayaga','ranger','gunner'])for(const direction of [-1,1])for(const p of [0,.01,.1,.25,.519,.52,.99,1]){
-  const before=canvas(),after=canvas(),e=shot(kind),input=params(kind,{p,ux:direction}),objects={[art.id]:image},world={};
+  const before=canvas(),after=canvas(),e=shot(kind),input=params(kind,{p,ux:direction,elapsed:p*.12}),objects={[art.id]:image},world={};
   assert.equal(scope.exports.drawV100BallisticShot(before.c,objects,e,input,world),drawV100BallisticShot(after.c,objects,e,input,world));
+  if(kind==='babayaga'){
+   // Keep the historical cell, size and anchor. Only its transform, fade
+   // and lifetime changed, including at the old cut-off at p=.52.
+   const original=canvas(),t=input.elapsed/.17;
+   scope.exports.drawV100BallisticShot(original.c,objects,e,{...input,p:0,elapsed:0},world);
+   assert.equal(original.calls.length,1);
+   if(p<.52)assert.deepEqual(before.calls.pop().args,original.calls[0].args);
+   before.calls.push({args:original.calls[0].args,x:e.x-direction*(19+23*t),y:e.y-2-54*t+66*t*t,
+    rotation:direction*(.45+11*t),alpha:.73*(1-t*t)});
+   original.assertRestored();
+  }
   assert.equal(JSON.stringify(before.calls),JSON.stringify(after.calls),kind+' phase '+p+' direction '+direction);
   before.assertRestored();after.assertRestored();
  }
