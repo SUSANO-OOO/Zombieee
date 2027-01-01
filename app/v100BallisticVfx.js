@@ -90,7 +90,21 @@ export function drawV100BallisticShot(ctx,objects,shot,{x,y,ux,uy,p,elapsed,dist
   }
   ctx.restore();
  }
- if(image&&shot.casing&&p<.52){
+ const sidearm=weapon==='babayaga'&&shot.side==='human'&&shot.style==='projectile';
+ if(sidearm&&elapsed<.16){
+  const t=elapsed/.16;
+  drawRasterPlume(ctx,objects['v100-dust'],{x:shot.x+ux*(4+15*t),y:shot.y+uy*12*t-10*t*t,
+   width:11+26*t,height:5+15*t,alpha:inherited*.47*(1-t)**1.3,rotation:angle});
+ }
+ if(image&&sidearm&&shot.casing&&elapsed<.17){
+  // Eject from the slide, behind the suppressor. A case falls downwards
+  // for either facing and continues spinning after the bullet has landed.
+  const sign=ux<0?-1:1,t=elapsed/.17;
+  const frame=art.frames[profile.casing],size=profile.caseWidth/frame.bodyWidthFraction;
+  ctx.save();ctx.translate(shot.x-sign*(19+23*t),shot.y-2-54*t+66*t*t);
+  ctx.rotate(sign*(.45+11*t));ctx.shadowBlur=0;ctx.globalCompositeOperation='source-over';
+  paintCell(ctx,image,frame,size,size,inherited*(1-t*t));ctx.restore();
+ }else if(!sidearm&&image&&shot.casing&&p<.52){
   const eject=4+(shot.shotIndex??0)*1.8+p*12;
   const frame=art.frames[profile.casing],size=profile.caseWidth/frame.bodyWidthFraction;
   ctx.save();ctx.translate(shot.x-ux*3-uy*eject,shot.y-uy*3+ux*eject+p*p*9);

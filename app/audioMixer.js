@@ -45,7 +45,40 @@ function shotProfile(cueId) {
   }
 }
 
-// A single, quiet early reflection from the recording, with no feedback.
+// The three suppressed takes fall away within about 30 ms. Spread a small
+// part of the filtered reflection over the recoil, using only that take.
+// No new source, oscillator, feedback loop or separate volume control.
+const pistolResponses = new WeakMap();
+function addPistolTail(context, room, gain, nodes) {
+  if (!context.createConvolver || !context.createBuffer) return;
+  let tail;
+  try {
+    let impulse = pistolResponses.get(context);
+    if (!impulse) {
+      const rate = context.sampleRate;
+      impulse = context.createBuffer(1, Math.ceil(rate * .096), rate);
+      const samples = impulse.getChannelData(0);
+      // Uneven, signed reflections keep the dry onset distinct and avoid
+      // a regular metallic echo. Times are relative to the early reflection.
+      for (const [ms, level] of [
+        [5.7,.19], [9.1,-.13], [14.5,.15], [18.2,.09], [23.3,-.11],
+        [27.5,.084], [32.2,-.074], [38,.068], [42.3,.061], [48.5,-.056],
+        [56.2,.05], [62.4,.04], [71.7,-.031], [79.5,.023], [87.9,-.012],
+      ]) samples[Math.round(ms * rate / 1000)] = level;
+      pistolResponses.set(context, impulse);
+    }
+    tail = context.createConvolver();
+    tail.normalize = false;
+    tail.buffer = impulse;
+    tail.connect(gain);
+    room.connect(tail);
+    nodes.push(tail);
+  } catch {
+    if (tail) safeDisconnect(tail);
+  }
+}
+
+// A short early reflection from the recording, with no feedback.
 // Both paths feed the same envelope, pan, ducking bus and stop controls.
 function connectGunshot(context, source, gain, cueId) {
   if (!context.createBiquadFilter || !context.createDelay) return null;
@@ -74,6 +107,7 @@ function connectGunshot(context, source, gain, cueId) {
     delay.connect(room);
     room.connect(send);
     send.connect(gain);
+    if (suppressed) addPistolTail(context, room, gain, nodes);
     source.connect(body);
     return nodes;
   } catch {

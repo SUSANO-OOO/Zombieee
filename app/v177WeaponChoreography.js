@@ -313,8 +313,20 @@ export function v177WeaponChoreography(kind,atlas,plan,actor={}){
  const fireWhisky=kind==='zakimiya'&&plan.abilityPresentation==='fire-whisky-throw'?sampleFireWhiskyThrow(p):null;
  const crossCounter=kind==='miyamoto-musashi'&&plan.abilityPresentation==='cross-counter'
   ?sampleMusashiCounter(atlas,p):null;
- const authoredBody=lightblade??rev??fireWhisky??crossCounter;
  const assessment=assessing?keys(p,[[0,0],[.085,1],[.18,1],[.27,.18],[.43,0],[1,0]])[0]:0;
+ // The pistol slides back first. The elbow yields before the shoulders
+ // follow, then the arm returns to aim before the muzzle drops.
+ let pistol=null;
+ if(kind==='babayaga'&&attacking){
+  const [release,end]=atlas.attackBoundaries;
+  const fire=clamp((p-release)/(end-release)),recover=clamp((p-end)/(1-end));
+  const brace=ease(p/release)*(1-ease(recover));
+  const shoulder=fire<.48?ease(fire/.48):.82*(1-ease((fire-.48)/.52))+.18*(1-ease(recover/.32));
+  const kick=fire<.23?ease(fire/.23):1-ease((fire-.23)/.77);
+  pistol={bodyX:7*brace-10*shoulder,bodyY:3*brace+2*shoulder,
+   lean:.18*assessment+.052*brace-.095*shoulder,kick,lower:ease((recover-.22)/.78)};
+ }
+ const authoredBody=lightblade??rev??fireWhisky??crossCounter??pistol;
  const heavy=['brute','guardian','gate-eater','red-panther-shield','crazy-king','kumaverson','takuya','takuya-omega','crusher','abomination','gairen'].includes(kind);
  // Kuma raises the bowl over his crown, then folds forward into the slam.
  // The planted legs and original arm lengths still own the whole movement.
@@ -444,13 +456,13 @@ export function v177WeaponChoreography(kind,atlas,plan,actor={}){
   }
  }else{
   if(kind==='babayaga'){
-   const [aimAt,lowerAt]=atlas.attackBoundaries;
-   const raise=assessing?keys(p,[[0,0],[aimAt*.69,0],[aimAt,1],[lowerAt,1],[1,0]])[0]
-     :attacking?keys(p,[[0,0],[aimAt,1],[lowerAt,1],[1,0]])[0]:0;
-   const recoil=attacking?keys(p,[[0,0],[.28,0],[.32,-6],[.42,0],[.7,0],[1,0]])[0]:0;
+   const [aimAt]=atlas.attackBoundaries;
+   const start=assessing?aimAt*.69:0;
+   const raise=pistol?ease((p-start)/(aimAt-start))*(1-pistol.lower):0;
+   const kick=pistol?.kick??0;
    // Lower the pistol beside the body while travelling. Raise it only for
    // the actual shot; the free arm continues to belong to its own shoulder.
-   target=[198+raise*82+recoil,228-raise*56];
+   target=[198+raise*82-16*kick,228-raise*56-7*kick];
    angle=1.35*(1-raise);
   }else if(attacking){
    const sourceDirection=Math.atan2(atlas.muzzle[1]-pivot[1],atlas.muzzle[0]-pivot[0]),restDirection=restAngle+sourceDirection;

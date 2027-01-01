@@ -1464,6 +1464,58 @@ test("recorded gunshots keep a dry attack and one filtered reflection on the sam
   }
 });
 
+test("Baba's two pistol cues share a short reflection buffer and release their own tails on stop", async () => {
+  const context = new FakeAudioContext();
+  context.sampleRate = 48000;
+  context.createBiquadFilter = () => Object.assign(new FakeNode(), {
+    frequency: new FakeParam(), gain: new FakeParam(), Q: new FakeParam(),
+  });
+  context.createDelay = () => Object.assign(new FakeNode(), {delayTime:new FakeParam()});
+  const tails = [];
+  let builds = 0;
+  context.createBuffer = (channels, length, rate) => {
+    builds++;
+    const data = new Float32Array(length);
+    return {channels, length, rate, getChannelData: () => data};
+  };
+  context.createConvolver = () => {
+    const tail = new FakeNode();
+    tails.push(tail);
+    return tail;
+  };
+  const mixer = createAudioMixer({manifest:V100_AUDIO_MANIFEST, contextFactory:()=>context,
+    fetcher:async()=>({ok:true,status:200,arrayBuffer:async()=>new Uint8Array([1]).buffer}),
+    enableAcknowledgementTone:false});
+  await mixer.unlock();
+  try {
+    for (const id of ["weapon-suppressed-pistol","ability-babayaga-appraise-shot"]) {
+      const handle = await mixer.play(id);
+      const voice = mixer.activeVoices.get(handle.id);
+      const room = voice.source.connections[0].connections[1].connections[0];
+      const tail = tails.at(-1);
+      assert.equal(room.connections[1],tail);
+      assert.equal(tail.normalize,false);
+      assert.deepEqual(tail.connections,[voice.gain]);
+      const response = tail.buffer.getChannelData(0);
+      assert.equal(response.length,4608);
+      assert.equal(response[0],0);
+      assert.ok(response.some(x=>x<0)&&response.some(x=>x>0));
+      assert.ok(response.reduce((s,x)=>s+x*x,0)<.18);
+      handle.stop();
+      assert.equal(tail.disconnected,true);
+    }
+    assert.equal(builds,1);
+    assert.equal(tails[0].buffer,tails[1].buffer);
+    (await mixer.play("weapon-rifle")).stop();
+    assert.equal(tails.length,2);
+    context.currentTime+=2;
+    context.createConvolver=()=>{throw new Error("unavailable");};
+    const handle = await mixer.play("weapon-suppressed-pistol");
+    assert.equal(mixer.activeVoices.get(handle.id).source.connections[0].type,"peaking");
+    handle.stop();
+  } finally {await mixer.dispose();}
+});
+
 test("Babayaga's normal and manual shots have a stronger body and respect the caller's level", async () => {
   const context = new FakeAudioContext();
   const mixer = createAudioMixer({

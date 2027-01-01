@@ -4,6 +4,32 @@ import {V177_JOINT_ATLASES,v177JointPose,drawV177JointPose,v177CaptureJointPose}
 import {v105CurrentAbilitySample} from '../app/v105CurrentAbilityPose.js';
 import {MANUAL_ABILITY_REGISTRY,beginManualAbility,createManualAbilityRuntime,advanceManualAbility} from '../app/manualAbilities.js';
 
+test('Baba braces, lets the pistol recoil through the elbow before the shoulder and reacquires the sight line',()=>{
+ const kind='babayaga',atlas=V177_JOINT_ATLASES[kind],arm=atlas.armConstraints[0];
+ const point=(m,[x,y])=>[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]];
+ const sample=(state,p,abilityPresentation)=>{
+  const plan=v177JointPose(kind,{requestedState:state,clipProgress:p,abilityPresentation},
+   {locomotionPhase:.63,locomotionSettle:1},{grounded:true});
+  const {upper}=v177CaptureJointPose(kind,plan);
+  const shoulder=point(upper.spine,arm.shoulder),elbow=point(upper[arm.upperBone],arm.elbow);
+  const wrist=point(upper[arm.lowerBone],arm.wrist),grip=point(upper[atlas.weaponBone],arm.effectorWrist);
+  assert.ok(Math.hypot(wrist[0]-grip[0],wrist[1]-grip[1])<1e-6);
+  return {shoulder,elbow,wrist,muzzle:point(upper[atlas.weaponBone],atlas.muzzle)};
+ };
+ for(const presentation of [undefined,'weak-point-assessment']){
+  const [aim,early,late,settled]=[0,.23,.48,1].map(p=>sample('active',p,presentation));
+  assert.deepEqual(aim,sample('wind-up',1,presentation));
+  assert.deepEqual(settled,sample('recovery',0,presentation));
+  assert.ok(aim.muzzle[0]-early.muzzle[0]>16);
+  assert.ok(aim.elbow[0]-early.elbow[0]>aim.shoulder[0]-early.shoulder[0]+5);
+  assert.ok(early.shoulder[0]-late.shoulder[0]>6);
+  assert.ok(early.muzzle[1]<aim.muzzle[1]-4);
+  assert.ok(Math.abs(settled.muzzle[1]-aim.muzzle[1])<4);
+  assert.ok(Math.abs(settled.muzzle[0]-aim.muzzle[0])<5);
+  assert.ok(sample('recovery',.2,presentation).muzzle[0]>aim.muzzle[0]-5);
+ }
+});
+
 test('weak-point assessment extends a free hand, then fires the original one-handed pistol',()=>{
   const kind='babayaga',atlas=V177_JOINT_ATLASES[kind],definition=MANUAL_ABILITY_REGISTRY[kind];
   const runtime={locomotionPhase:.31,locomotionSettle:1};

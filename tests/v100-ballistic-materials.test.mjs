@@ -8,7 +8,7 @@ import ts from 'typescript';
 import {V100_BALLISTIC_MATERIAL_ART} from '../app/v100BallisticMaterialArt.js';
 import {drawV100BallisticShot} from '../app/v100BallisticVfx.js';
 import {drawV100NaoTreatmentShot} from '../app/v100NaoShotVfx.js';
-import {clearV100ContactQueue} from '../app/v100CombatVfx.js';
+import {clearV100ContactQueue,drawV100Muzzle} from '../app/v100CombatVfx.js';
 import {weaponProfileForUnit,ENEMY_FIREARM_WEAPON_PROFILE} from '../app/combatPresentation.js';
 import {enemyProjectilePresentationFor} from '../app/enemyVfxPresentation.js';
 import {requiredBattleAssetPlan} from '../app/battleAssetPlan.js';
@@ -43,6 +43,44 @@ test('current rifle, suppressed pistol, SMG and handgun identities select the pr
    assert.ok(Math.abs(a[6]+art.frames[frame].anchorY*a[8])<1e-8);assert.ok(draw.alpha>0&&draw.alpha<=.73);
   }
   assert.ok(Math.abs(v.calls[1].args[7]*art.frames[caseFrame].bodyWidthFraction-bodyWidth)<1e-8);
+ }
+});
+
+test('the slide catches light only during the first hot frames of a suppressed shot',()=>{
+ const dust={complete:true,naturalWidth:64,naturalHeight:64};
+ function flash(weapon,elapsed,mist=dust){
+  const v=canvas();
+  drawV100Muzzle(v.c,{'v100-muzzle':image,'v100-dust':mist},{...shot(weapon),elapsed});
+  v.assertRestored();return v.calls;
+ }
+ const [hot,light]=flash('babayaga',0);
+ assert.equal(light.args[0],dust);
+ assert.deepEqual([light.x,light.y,light.rotation],[hot.x,hot.y,hot.rotation]);
+ assert.ok(light.args[1]<0&&light.alpha>flash('babayaga',.025)[1].alpha);
+ assert.equal(flash('babayaga',.05).length,1);
+ assert.equal(flash('babayaga',.055).length,0);
+ assert.equal(flash('babayaga',0,null).length,1);
+ assert.equal(flash('ranger',0).length,1);
+});
+
+test('a suppressed case leaves the slide and falls with gravity in either facing after the bullet lands',()=>{
+ const world={},e=shot('babayaga'),dust={complete:true,naturalWidth:64,naturalHeight:64};
+ const objects={[art.id]:image,'v100-dust':dust};
+ for(const ux of [-1,1]){
+  const draw=(elapsed,casing=true)=>{
+   const v=canvas();
+   drawV100BallisticShot(v.c,objects,{...e,casing},params('babayaga',{ux,elapsed,p:Math.min(1,elapsed/.12)}),world);
+   v.assertRestored();return v.calls;
+  };
+  const cases=[0,.07,.155].map(t=>draw(t).find(c=>c.args[0]===image&&c.args[2]===256));
+  const [start,apex,fall]=cases;
+  assert.ok(cases.every(c=>(c.x-e.x)*ux<0));
+  assert.ok(apex.y<start.y-8&&fall.y>start.y);
+  assert.ok((fall.x-apex.x)*ux<0&&fall.alpha<apex.alpha);
+  const smoke=draw(.08).find(c=>c.args[0]===dust);
+  assert.ok((smoke.x-e.x)*ux>0&&smoke.y<e.y);
+  assert.deepEqual(draw(.17),[]);
+  assert.deepEqual(draw(.16,false),[]);
  }
 });
 
