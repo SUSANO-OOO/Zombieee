@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { subscribeLandscape } from "../app/landscapePolicy.js";
+import { runNoticeTimer } from "../app/fictionNoticeTimer.js";
 
 function fixture(ResizeObserver) {
   const win = new EventTarget();
@@ -91,4 +92,75 @@ test("late rotation after foreground is recovered once and observers are release
   win.dispatchEvent(new Event("focus"));
   assert.equal(queue.size, 0);
   assert.deepEqual(changes, [true, false]);
+});
+
+function noticeClock(duration) {
+  let now = 0, next = 0, finished = 0, resize;
+  const tasks = new Map();
+  const win = new EventTarget();
+  const doc = Object.assign(new EventTarget(), { hidden: false, documentElement: {} });
+  const media = Object.assign(new EventTarget(), { matches: false });
+  win.matchMedia = () => media;
+  win.performance = { now: () => now };
+  win.ResizeObserver = class {
+    constructor(callback) { resize = callback; }
+    observe() {}
+    disconnect() { resize = null; }
+  };
+  win.setTimeout = (fn, delay) => { tasks.set(++next, { at: now + delay, fn }); return next; };
+  win.requestAnimationFrame = fn => win.setTimeout(fn, 16);
+  win.cancelAnimationFrame = win.clearTimeout = id => tasks.delete(id);
+  const stop = runNoticeTimer(duration, () => { finished++; }, win, doc);
+  const advance = ms => {
+    const end = now + ms;
+    while (tasks.size) {
+      const [id, task] = [...tasks].sort((a, b) => a[1].at - b[1].at)[0];
+      if (task.at > end) break;
+      tasks.delete(id);
+      now = task.at;
+      task.fn();
+    }
+    now = end;
+    return finished;
+  };
+  return { win, doc, media, stop, advance, tasks, resize: () => resize?.() };
+}
+
+test("the six-second notice and half-second exit recover when only the root resizes", () => {
+  for (const ms of [6000, 500]) {
+    const clock = noticeClock(ms);
+    assert.equal(clock.advance(ms - 160), 0);
+    clock.media.matches = true;
+    clock.media.dispatchEvent(new Event("change"));
+    assert.equal(clock.advance(9500), 0);
+    clock.media.matches = false;
+    clock.resize();
+    assert.equal(clock.advance(100), 0);
+    clock.resize();
+    clock.media.dispatchEvent(new Event("change"));
+    assert.equal(clock.advance(59), 0);
+    assert.equal(clock.advance(1), 1);
+    clock.win.dispatchEvent(new Event("pageshow"));
+    assert.equal(clock.advance(9000), 1);
+    clock.stop();
+    assert.equal(clock.tasks.size, 0);
+  }
+});
+
+test("page and visibility changes cannot resume a hidden fade or retain a cancelled timer", () => {
+  const clock = noticeClock(500);
+  clock.advance(200);
+  clock.win.dispatchEvent(new Event("pagehide"));
+  clock.doc.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(clock.advance(1200), 0);
+  clock.doc.hidden = true;
+  clock.win.dispatchEvent(new Event("pageshow"));
+  assert.equal(clock.advance(1200), 0);
+  clock.doc.hidden = false;
+  clock.doc.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(clock.advance(299), 0);
+  clock.stop();
+  clock.win.dispatchEvent(new Event("pageshow"));
+  assert.equal(clock.tasks.size, 0);
+  assert.equal(clock.advance(1000), 0);
 });
