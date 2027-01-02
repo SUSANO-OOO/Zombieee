@@ -40,7 +40,7 @@ export function beginV100Survival(save, { runId, startWave = 1, retryOf, now } =
       equipmentRewardsTracked: true, receivedEquipmentById: {}, previousHighestCompletedWave: next.survival.highestCompletedWave }, view: 'battle' } }), { now });
 }
 
-export function checkpointV100Survival(save, rawRun, { now } = {}) {
+export function checkpointV100Survival(save, rawRun, { now, squad } = {}) {
   const current = normalizeV100Save(save), prior = current.survival.active?.run, incoming = normalizeSurvivalRun(rawRun);
   if (!observedRunValid(rawRun) || !sameRun(prior, rawRun) || prior.phase !== SURVIVAL_RUN_PHASES.WAVE_READY
     || incoming.phase !== SURVIVAL_RUN_PHASES.UPGRADE_SELECTION || incoming.crawler.hp <= 0
@@ -73,7 +73,7 @@ export function checkpointV100Survival(save, rawRun, { now } = {}) {
     receipts: [...next.receipts, receipt, v100SurvivalReceipt(prior.runId, `checkpoint:${completed}:boss:${boss.id}`)],
     equipment: { ...next.equipment, inventory },
     bosses: { ...next.bosses, defeatCounts: { ...next.bosses.defeatCounts, [boss.id]: next.bosses.defeatCounts[boss.id] + 1 } },
-    survival: { ...next.survival, active: { ...next.survival.active, run, receivedEquipmentById },
+    survival: { ...next.survival, active: { ...next.survival.active, run, squad, receivedEquipmentById },
       highestCompletedWave: Math.max(next.survival.highestCompletedWave, completed), highestReachedWave: Math.max(next.survival.highestReachedWave, incoming.reachedWave) },
   }), { now });
 }

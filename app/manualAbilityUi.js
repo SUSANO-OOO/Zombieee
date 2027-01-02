@@ -23,6 +23,10 @@ export function createManualAbilityPointerHold(){
    if(!world||!icon.available||![position.x,position.y].every(Number.isFinite))return;
    const m=entries(world);if(!m.has(icon.fighterId))m.set(icon.fighterId,{kind:icon.kind,...position});
   },
+  reserved(world,fighter){
+   const held=worlds.get(world)?.get(fighter.id);
+   return held?.kind===fighter.kind?held:null;
+  },
   position(world,icon,enabled=true){
    const m=entries(world),held=m.get(icon.fighterId);
    if(!enabled||!icon.available||held?.kind!==icon.kind){m.delete(icon.fighterId);return icon;}

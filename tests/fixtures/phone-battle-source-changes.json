@@ -1635,6 +1635,66 @@
     [
       "  const showFocusHint = screen === \"battle\" && !isSurvivalBattle && !selectedAction\n    && Boolean(gameRef.current.definition.missionConfig.v100StageNumber)\n    && (focusView || (hud.summonedCount > 0 && !gameRef.current.barricadeVulnerable && hud.wave <= 2));",
       "  const showFocusHint = screen === \"battle\" && !selectedAction && supportsFocusFire(gameRef.current)\n    && (focusView || (hud.summonedCount > 0 && (isSurvivalBattle\n      ? hud.wave === gameRef.current.survivalRun?.startWave\n      : !gameRef.current.barricadeVulnerable && hud.wave <= 2)));"
+    ],
+    [
+      "import {v100SurvivalUpgradeArtworkStyle} from \"./v100SurvivalUpgradeArt.js\";",
+      "import {v100SurvivalUpgradeArtworkStyle} from \"./v100SurvivalUpgradeArt.js\";\nimport { captureV100SurvivalSquad, readV100SurvivalSquad } from \"./v100SurvivalSquad.js\";"
+    ],
+    [
+      "  onSurvivalCheckpoint?: (run: ReturnType<typeof createSurvivalRun>) => Promise<boolean>;",
+      "  survivalSquad?: SurvivalSquad;\n  onSurvivalCheckpoint?: (run: ReturnType<typeof createSurvivalRun>, squad?: SurvivalSquad) => Promise<boolean>;"
+    ],
+    [
+      "type PendingSurvivalCheckpoint = {\n  run: ReturnType<typeof createSurvivalRun>;\n  checkpointId: string;\n};",
+      "type SurvivalSquad = ReturnType<typeof readV100SurvivalSquad>;\ntype PendingSurvivalCheckpoint = {\n  run: ReturnType<typeof createSurvivalRun>;\n  checkpointId: string;\n  squad?: SurvivalSquad;\n};"
+    ],
+    [
+      "function spawnHuman(g: Game, kind: UnitKind, runOutFromCrawler = false) {",
+      "function spawnHuman(g: Game, kind: UnitKind, runOutFromCrawler = false, returning?: NonNullable<SurvivalSquad>[\"members\"][number]) {"
+    ],
+    [
+      "  const assignedLane = runOutFromCrawler && g.qaNextDeploymentLane !== null",
+      "  const assignedLane = returning ? returning.anchorLane as Lane\n    : runOutFromCrawler && g.qaNextDeploymentLane !== null"
+    ],
+    [
+      "      legacyLane: MUSTER_LANE,\n      x: MUSTER_X,\n      y: activeMusterY(),\n      combatReadyX: MUSTER_X,",
+      "      legacyLane: returning?.lane ?? MUSTER_LANE,\n      x: returning?.x ?? MUSTER_X,\n      y: returning ? laneY(returning.lane as Lane, id) : activeMusterY(),\n      combatReadyX: MUSTER_X,"
+    ],
+    [
+      "  const manualAbility = g.survivalRun\n    ? consumeSurvivalManualAbilityCooldown(g, kind)\n    : createManualAbilityRuntime(kind) as ManualAbilityRuntime | null;",
+      "  const manualAbility = returning\n    ? restoreManualAbilityCooldown(kind, returning.manualCooldown) as ManualAbilityRuntime | null\n    : g.survivalRun ? consumeSurvivalManualAbilityCooldown(g, kind)\n    : createManualAbilityRuntime(kind) as ManualAbilityRuntime | null;"
+    ],
+    [
+      "  addParticles(g, deployment.combatReadyX, deployment.combatReadyY, \"#d0b48b\", 7);",
+      "  if (returning) {\n    const member = g.fighters[g.fighters.length - 1];\n    member.hp = Math.min(member.maxHp, returning.hp);\n    member.cooldown = returning.cooldown;\n    member.supportCooldown = returning.supportCooldown;\n    member.spawnGrace = 0;\n    return card;\n  }\n  addParticles(g, deployment.combatReadyX, deployment.combatReadyY, \"#d0b48b\", 7);"
+    ],
+    [
+      "      fresh.crawlerAbility = createCrawlerAbilityRuntime(1, true) as CrawlerRuntime;\n    }\n    fresh.running = true;",
+      "      fresh.crawlerAbility = createCrawlerAbilityRuntime(1, true) as CrawlerRuntime;\n      // Rebuild only on a fresh start from the saved boss checkpoint. A live\n      // upgrade keeps the existing actors and never spawns a second squad.\n      const squad = readV100SurvivalSquad(external.survivalSquad, fresh.survivalRun);\n      if (squad) {\n        fresh.energy = squad.energy;\n        fresh.scrap = squad.scrap;\n        fresh.supportGauge = squad.supportGauge;\n        const scale = survivalUpgradeEffects(fresh.survivalRun).redeployMultiplier;\n        for (const kind of fresh.formationKinds) fresh.deployCooldowns[kind] = squad.redeploy[kind] * scale;\n        for (const member of squad.members) spawnHuman(fresh, member.kind as UnitKind, member.entering, member);\n        fresh.deployQueue = [...squad.queue] as UnitKind[];\n      }\n    }\n    fresh.running = true;"
+    ],
+    [
+      "        try { committed = await externalSessionRef.current.onSurvivalCheckpoint?.(run) ?? false; }",
+      "        try { committed = await externalSessionRef.current.onSurvivalCheckpoint?.(run, pendingSurvivalCheckpoint.squad) ?? false; }"
+    ],
+    [
+      "                setPendingSurvivalCheckpoint({ run: g.survivalRun, checkpointId });",
+      "                setPendingSurvivalCheckpoint({ run: g.survivalRun, checkpointId, squad: captureV100SurvivalSquad(g) });"
+    ],
+    [
+      "  game.survivalRuntime = createSurvivalCombatRuntime(run);\n  game.survivalCheckpointReceipt = null;",
+      "  game.survivalRuntime = createSurvivalCombatRuntime(run);\n  if (v100) game.kills = run.stats.kills;\n  game.survivalCheckpointReceipt = null;"
+    ],
+    [
+      "import { supportsFocusFire, focusTapTarget, toggleFocusFire, focusedEnemyId, createFocusContact, focusFireView, teamImpactSample } from \"./focusFire.js\";",
+      "import { supportsFocusFire, focusTapTarget, toggleFocusFire, focusedEnemyId, createFocusContact, focusFireView, teamImpactSample, focusOrderAreas } from \"./focusFire.js\";"
+    ],
+    [
+      "                ...(stomp ? { targetIds: stomp.targetIds } : {}),",
+      "                held: manualPointerHolds.reserved(g, fighter),\n                ...(stomp ? { targetIds: stomp.targetIds } : {}),"
+    ],
+    [
+      "          fighters: readyAbilityFighters,\n          obstacles: obstacleRects,",
+      "          fighters: readyAbilityFighters,\n          focusAreas: readyAbilityFighters.some(fighter => !fighter.available) && supportsFocusFire(g)\n            ? focusOrderAreas(g.fighters, v102GoreBodyHeight, transform) : [],\n          obstacles: obstacleRects,"
     ]
   ],
   "app/manualAbilities.js": [
@@ -1661,6 +1721,26 @@
     [
       "export function canActivateManualAbility({ fighter, fighters = [] } = {}) {\n  if (!isManualAbilityReady(fighter)) return false;\n  return selectManualAbilityTarget({ owner: fighter, fighters }) !== null;\n}\n",
       "export function canActivateManualAbility({ fighter, fighters = [] } = {}) {\n  if (!isManualAbilityReady(fighter)) return false;\n  // For these two throws, any enemy in range can start the ability. Ranking\n  // blast locations and choosing salvo points is only needed when aiming.\n  if (fighter.kind === \"zakimiya\" || fighter.kind === \"mrs-chiha\") {\n    const ability = MANUAL_ABILITY_REGISTRY[fighter.kind];\n    return fighters.some(candidate =>\n      livingEnemyInRange(fighter, candidate, ability.minRange ?? 0, ability.throwRange ?? ability.maxRange));\n  }\n  return selectManualAbilityTarget({ owner: fighter, fighters }) !== null;\n}\n"
+    ],
+    [
+      "export function layoutManualAbilityIcons({\n  fighters = [],\n  obstacles = [],",
+      "export function layoutManualAbilityIcons({\n  fighters = [],\n  obstacles = [],\n  focusAreas = [],"
+    ],
+    [
+      "    const blockedLocalCandidates = [];\n    for (const [offsetX, offsetY] of ICON_OFFSETS) {",
+      "    const blockedLocalCandidates = [];\n    const overEnemy = [];\n    for (const [offsetX, offsetY] of ICON_OFFSETS) {"
+    ],
+    [
+      "      if (isBlocked(rect)) blockedLocalCandidates.push(rect);\n      else yield rect;\n    }\n    const globalCandidates = [];",
+      "      if (isBlocked(rect)) blockedLocalCandidates.push(rect);\n      else if (fighter.available === false && focusAreas.some(area => overlaps(rect, area, 8))) overEnemy.push(rect);\n      else yield rect;\n    }\n    const globalCandidates = [];"
+    ],
+    [
+      "  const assigned = new Map();\n  for (const { fighter, anchor } of pending) {\n    const seen = new Set();",
+      "  const assigned = new Map();\n  // The DOM keeps a pressed or hovered control under the pointer. Reserve\n  // that actual rectangle before placing any other member of the squad.\n  for (const { fighter } of pending) {\n    const held = fighter.held;\n    if (fighter.available && held && held.kind === fighter.kind) {\n      assigned.set(fighter.id, { x: held.x, y: held.y, width: hitSize, height: hitSize });\n    }\n  }\n  for (const { fighter, anchor } of pending) {\n    if (assigned.has(fighter.id)) continue;\n    const seen = new Set();"
+    ],
+    [
+      "    yield* globalCandidates;\n    yield* blockedLocalCandidates;",
+      "    // A full squad can fill the crown on short screens. Check the nearest\n    // free places on the same local grid before covering a target. Do not\n    // send an idle badge across the battlefield to avoid a dense enemy pack.\n    if (overEnemy.length) {\n      for (const rect of globalCandidates) {\n        if (Math.hypot(rect.x + hitSize / 2 - anchor.x, rect.y + hitSize / 2 - anchor.y) > 4 * hitSize) break;\n        if (!focusAreas.some(area => overlaps(rect, area, 8))) yield rect;\n      }\n      yield* overEnemy;\n    }\n    yield* globalCandidates;\n    yield* blockedLocalCandidates;"
     ]
   ],
   "app/v105CurrentAbilityPose.js": [

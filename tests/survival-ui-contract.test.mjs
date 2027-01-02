@@ -48,8 +48,19 @@ test("timed pressure changes leave survival warnings intact while story phase ba
   }
 });
 
+test("the survival HUD starts from the saved kill count only in v100", () => {
+  const init = ashfallSource.split("game.survivalRuntime = createSurvivalCombatRuntime(run);")[1]
+    .split("game.survivalCheckpointReceipt = null;")[0];
+  for (const v100 of [true, false]) {
+    const game = { kills: 0 };
+    runInNewContext(init, { v100, game, run: { stats: { kills: 41 } } });
+    assert.equal(game.kills, v100 ? 41 : 0);
+  }
+});
+
 test("boss checkpoint blocks upgrade selection until its durable save completes", () => {
-  assert.match(ashfallSource, /setPendingSurvivalCheckpoint\(\{ run: g\.survivalRun, checkpointId \}\)/);
+  assert.match(ashfallSource, /setPendingSurvivalCheckpoint\(\{ run: g\.survivalRun, checkpointId, squad: captureV100SurvivalSquad\(g\) \}\)/);
+  assert.match(ashfallSource, /onSurvivalCheckpoint\?\.\(run, pendingSurvivalCheckpoint\.squad\)/);
   assert.match(ashfallSource, /pendingSurvivalCheckpoint \|\| survivalSavePending/);
   assert.match(ashfallSource, /retrySurvivalCheckpointSave/);
   assert.match(ashfallSource, /selectSurvivalUpgrade\(upgradeId\)/);

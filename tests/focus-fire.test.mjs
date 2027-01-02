@@ -2,14 +2,71 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { decideAllyIntent } from "../app/allyAi.js";
 import { retainedTargetDuringRetarget } from "../app/combatAiProfiles.js";
-import { createFocusContact, creditFocusedHit, focusTapTarget, focusedEnemyId, focusFireView, toggleFocusFire, teamImpactSample } from "../app/focusFire.js";
+import { createFocusContact, creditFocusedHit, focusTapTarget, focusedEnemyId, focusFireView, toggleFocusFire, teamImpactSample, focusOrderAreas } from "../app/focusFire.js";
 import { V177_JOINT_ATLASES, v177GroundedJointPose, v177JointPose } from "../app/v177JointPresentation.js";
 import { rememberTeamImpact, v177HitReactionState } from "../app/v177HitReaction.js";
 import { meleeChaseStep } from "../app/combatApproach.js";
 import { normalAttackReach, canNormalAttackTarget } from "../app/combatLifecycle.js";
 import { animationClipFor } from "../app/combatPresentation.js";
+import { layoutManualAbilityIcons } from "../app/manualAbilities.js";
+import { createManualAbilityPointerHold } from "../app/manualAbilityUi.js";
 
 const height = () => 72;
+
+test("wave 11: leave the runner's torso free of a waiting medic's invisible touch margin", () => {
+  const enemy = { id: 8, side: "zombie", hp: 5, combatReady: true, x: 720, y: 148 };
+  const transform = { scale: .75, offsetX: 165, offsetY: 32 };
+  const areas = focusOrderAreas([enemy], height, transform);
+  const medic = { id: 4, kind: "medic", available: false, screenX: 686, screenY: 131 };
+  const options = { fighters: [medic], displayWidth: 844, displayHeight: 340 };
+  const [before] = layoutManualAbilityIcons(options);
+  assert.equal(before.x + 22, 686);
+  const [after] = layoutManualAbilityIcons({ ...options, focusAreas: areas });
+  assert.equal(after.hitSize, 44);
+  assert.ok(after.x + 44 <= 693 || after.x >= 717 || after.y + 44 <= 100 || after.y >= 135);
+  const ready = { ...options, fighters: [{ ...medic, available: true }] };
+  assert.deepEqual(layoutManualAbilityIcons({ ...ready, focusAreas: areas }), [before]);
+  for (const skip of [{ hp: 0 }, { combatReady: false }, { contained: true }, { gateEntering: true }, { targetable: false }, { side: "human" }]) {
+    assert.deepEqual(focusOrderAreas([{ ...enemy, ...skip }], height, transform), []);
+  }
+});
+
+test("wave 11: a seventh icon can step to the side of a held line before covering the crusher", () => {
+  const occupied = [[544,116], [605,138], [635,81], [686,74], [677,149], [632,212]];
+  const squad = occupied.map(([x, y], id) => ({
+    id, kind: "ranger", available: true, screenX: x, screenY: y,
+    held: { x: x - 22, y: y - 22, kind: "ranger" },
+  }));
+  const focusAreas = [{ x: 719, y: 90, width: 55, height: 62 }, { x: 695, y: 150, width: 26, height: 54 }];
+  const clear = layoutManualAbilityIcons({
+    fighters: [...squad, { id: 7, kind: "medic", available: false, screenX: 657, screenY: 95 }],
+    displayWidth: 844, displayHeight: 340, safeInsets: { top: 52, bottom: 84 },
+    focusAreas,
+  });
+  assert.equal(clear.length, 7);
+  const badge = clear.find(icon => icon.fighterId === 7);
+  for (const area of focusAreas) {
+    assert.ok(badge.x + badge.hitSize + 8 <= area.x || badge.x >= area.x + area.width + 8
+      || badge.y + badge.hitSize + 8 <= area.y || badge.y >= area.y + area.height + 8);
+  }
+  assert.ok(Math.hypot(badge.x + 22 - 657, badge.y + 22 - 95) < 180);
+});
+
+test("a held marksman's real button reserves its space even as the squad changes order", () => {
+  const holds = createManualAbilityPointerHold(), world = {};
+  const owner = { id: 6, kind: "ranger", available: true, screenX: 530, screenY: 95 };
+  const second = { ...owner, id: 7, screenX: 638, screenY: 88 };
+  holds.hold(world, { fighterId: 6, kind: "ranger", available: true }, { x: 612, y: 59 });
+  const arrange = () => layoutManualAbilityIcons({ fighters: [second, { ...owner, held: holds.reserved(world, owner) }],
+    displayWidth: 844, displayHeight: 340 });
+  const [a, b] = arrange();
+  assert.deepEqual([a.x, a.y], [612, 59]);
+  assert.ok(Math.abs(a.x - b.x) >= 46 || Math.abs(a.y - b.y) >= 46);
+  assert.equal(holds.reserved(world, { ...owner, kind: "medic" }), null);
+  assert.equal(holds.reserved({}, owner), null);
+  holds.release(world, 6);
+  assert.deepEqual(arrange().map(i => i.x), [508, 616]);
+});
 
 test("S08: plant for a real swing while the crusher walks away, with no extra reach", () => {
   const f = { id:1, kind:"kumaverson", x:442, y:240, lane:0, hp:63, combatReady:true,

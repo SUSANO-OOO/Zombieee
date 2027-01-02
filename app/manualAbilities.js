@@ -1589,6 +1589,7 @@ const ICON_OFFSETS = Object.freeze([
 export function layoutManualAbilityIcons({
   fighters = [],
   obstacles = [],
+  focusAreas = [],
   worldWidth = 960,
   worldHeight = 540,
   displayWidth,
@@ -1636,6 +1637,7 @@ export function layoutManualAbilityIcons({
     // Most controls fit next to their owner, so the caller can stop here
     // before searching and sorting the entire phone screen.
     const blockedLocalCandidates = [];
+    const overEnemy = [];
     for (const [offsetX, offsetY] of ICON_OFFSETS) {
       const rect = {
         x: Math.max(leftInset, Math.min(width - rightInset - hitSize, anchor.x - hitSize / 2 + offsetX)),
@@ -1644,6 +1646,7 @@ export function layoutManualAbilityIcons({
         height: hitSize,
       };
       if (isBlocked(rect)) blockedLocalCandidates.push(rect);
+      else if (fighter.available === false && focusAreas.some(area => overlaps(rect, area, 8))) overEnemy.push(rect);
       else yield rect;
     }
     const globalCandidates = [];
@@ -1666,6 +1669,16 @@ export function layoutManualAbilityIcons({
       );
       return leftDistance - rightDistance || left.y - right.y || left.x - right.x;
     });
+    // A full squad can fill the crown on short screens. Check the nearest
+    // free places on the same local grid before covering a target. Do not
+    // send an idle badge across the battlefield to avoid a dense enemy pack.
+    if (overEnemy.length) {
+      for (const rect of globalCandidates) {
+        if (Math.hypot(rect.x + hitSize / 2 - anchor.x, rect.y + hitSize / 2 - anchor.y) > 4 * hitSize) break;
+        if (!focusAreas.some(area => overlaps(rect, area, 8))) yield rect;
+      }
+      yield* overEnemy;
+    }
     yield* globalCandidates;
     yield* blockedLocalCandidates;
   }
@@ -1676,7 +1689,16 @@ export function layoutManualAbilityIcons({
       || String(left.fighter.id).localeCompare(String(right.fighter.id))
     ));
   const assigned = new Map();
+  // The DOM keeps a pressed or hovered control under the pointer. Reserve
+  // that actual rectangle before placing any other member of the squad.
+  for (const { fighter } of pending) {
+    const held = fighter.held;
+    if (fighter.available && held && held.kind === fighter.kind) {
+      assigned.set(fighter.id, { x: held.x, y: held.y, width: hitSize, height: hitSize });
+    }
+  }
   for (const { fighter, anchor } of pending) {
+    if (assigned.has(fighter.id)) continue;
     const seen = new Set();
     const occupied = [...assigned.values()];
     for (const rect of candidateRectsFor(fighter, anchor)) {
