@@ -18,6 +18,7 @@ import { V100BattleDeparture, v100DepartureCrewKind } from "./V100BattleDepartur
 import { v100StoryPortraitPath } from "./v100StoryPortraitPaths.js";
 import { v100PortraitFraming } from "./v100PortraitFraming.js";
 import {v100SurvivalUpgradeArtworkStyle} from "./v100SurvivalUpgradeArt.js";
+import { captureV100SurvivalSquad, readV100SurvivalSquad } from "./v100SurvivalSquad.js";
 import { v100BaseAttackWarning, v100BasePresentationFor } from "./v100BasePresentation.js";
 import { createV100HumanWalkRenderer, v100HumanWalkPhase, v100UsesHumanWalk, v100HumanWalkCycleDistance, v100HumanWalkFrame } from "./v100HumanWalk.js";
 import { V177_JOINT_ATLASES, v177JointCycleDistance, v177JointPose, v177RangerFootPlan, v105BipedFootPlan, drawV177JointPose, v177CaptureJointPose, v177RenderedJointWeaponSocket, v177RenderedWeightedLowerReceipt } from "./v177JointPresentation.js";
@@ -1627,7 +1628,8 @@ export type AshfallExternalSession = {
   onBattleAction?: (action: "withdraw" | "loadout" | "restart") => boolean | Promise<boolean>;
   survivalRun?: ReturnType<typeof createSurvivalRun>;
   survivalCheckpointReward?: { caps: number; equipmentText: string };
-  onSurvivalCheckpoint?: (run: ReturnType<typeof createSurvivalRun>) => Promise<boolean>;
+  survivalSquad?: SurvivalSquad;
+  onSurvivalCheckpoint?: (run: ReturnType<typeof createSurvivalRun>, squad?: SurvivalSquad) => Promise<boolean>;
   onSurvivalUpgrade?: (upgradeId: string) => Promise<boolean>;
   onSurvivalSettlement?: (run: ReturnType<typeof createSurvivalRun>) => Promise<boolean>;
 };
@@ -1752,9 +1754,11 @@ type PendingSurvivalSettlement = {
   run: ReturnType<typeof createSurvivalRun>;
   endedAt: string;
 };
+type SurvivalSquad = ReturnType<typeof readV100SurvivalSquad>;
 type PendingSurvivalCheckpoint = {
   run: ReturnType<typeof createSurvivalRun>;
   checkpointId: string;
+  squad?: SurvivalSquad;
 };
 type PendingSurvivalWaveEntitlement = {
   run: ReturnType<typeof createSurvivalRun>;
@@ -3106,7 +3110,7 @@ function humanDeploymentCapacityForGame(g: Game) {
     limit: g.definition.missionConfig?.v100StageNumber ? V100_FORMATION_MAX_SLOTS : Infinity });
 }
 
-function spawnHuman(g: Game, kind: UnitKind, runOutFromCrawler = false) {
+function spawnHuman(g: Game, kind: UnitKind, runOutFromCrawler = false, returning?: NonNullable<SurvivalSquad>["members"][number]) {
   if (!humanDeploymentCapacityForGame(g).canLaunch) return null;
   const card = equippedCardForGame(g, kind);
   if (!card) return null;
@@ -3115,7 +3119,8 @@ function spawnHuman(g: Game, kind: UnitKind, runOutFromCrawler = false) {
   for (const ally of g.fighters) {
     if (ally.side === "human" && ally.hp > 0 && ally.anchorLane !== null) laneCounts[ally.anchorLane] += 1;
   }
-  const assignedLane = runOutFromCrawler && g.qaNextDeploymentLane !== null
+  const assignedLane = returning ? returning.anchorLane as Lane
+    : runOutFromCrawler && g.qaNextDeploymentLane !== null
     && g.qaNextDeploymentLane !== undefined
     ? g.qaNextDeploymentLane
     : chooseHumanDeploymentLane({ laneCounts }) as Lane;
@@ -3127,14 +3132,15 @@ function spawnHuman(g: Game, kind: UnitKind, runOutFromCrawler = false) {
       viewport: activeStageViewportId,
     })
     : {
-      legacyLane: MUSTER_LANE,
-      x: MUSTER_X,
-      y: activeMusterY(),
+      legacyLane: returning?.lane ?? MUSTER_LANE,
+      x: returning?.x ?? MUSTER_X,
+      y: returning ? laneY(returning.lane as Lane, id) : activeMusterY(),
       combatReadyX: MUSTER_X,
       combatReadyY: activeMusterY(),
     };
-  const manualAbility = g.survivalRun
-    ? consumeSurvivalManualAbilityCooldown(g, kind)
+  const manualAbility = returning
+    ? restoreManualAbilityCooldown(kind, returning.manualCooldown) as ManualAbilityRuntime | null
+    : g.survivalRun ? consumeSurvivalManualAbilityCooldown(g, kind)
     : createManualAbilityRuntime(kind) as ManualAbilityRuntime | null;
   g.fighters.push({
     id, side: "human", kind, aiProfile: card.aiProfile, lane: deployment.legacyLane as Lane, anchorLane: assignedLane, x: deployment.x, y: deployment.y, hp: card.hp, maxHp: card.hp,
@@ -3164,6 +3170,14 @@ function spawnHuman(g: Game, kind: UnitKind, runOutFromCrawler = false) {
     progressionRank: card.progressionRank,
     ...createUnitRoleRuntime(card),
   });
+  if (returning) {
+    const member = g.fighters[g.fighters.length - 1];
+    member.hp = Math.min(member.maxHp, returning.hp);
+    member.cooldown = returning.cooldown;
+    member.supportCooldown = returning.supportCooldown;
+    member.spawnGrace = 0;
+    return card;
+  }
   addParticles(g, deployment.combatReadyX, deployment.combatReadyY, "#d0b48b", 7);
   g.banner = g.deploymentNotice = v100BasePresentationFor(g.definition.missionConfig.v100StageNumber).onFoot
     ? `${card.name}、出撃！`
@@ -17989,6 +18003,18 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
       fresh.v100SupportId = external.equippedSupportId;
       fresh.airstrike = createEmergencySupportRuntime(true) as AirstrikeRuntime;
       fresh.crawlerAbility = createCrawlerAbilityRuntime(1, true) as CrawlerRuntime;
+      // Rebuild only on a fresh start from the saved boss checkpoint. A live
+      // upgrade keeps the existing actors and never spawns a second squad.
+      const squad = readV100SurvivalSquad(external.survivalSquad, fresh.survivalRun);
+      if (squad) {
+        fresh.energy = squad.energy;
+        fresh.scrap = squad.scrap;
+        fresh.supportGauge = squad.supportGauge;
+        const scale = survivalUpgradeEffects(fresh.survivalRun).redeployMultiplier;
+        for (const kind of fresh.formationKinds) fresh.deployCooldowns[kind] = squad.redeploy[kind] * scale;
+        for (const member of squad.members) spawnHuman(fresh, member.kind as UnitKind, member.entering, member);
+        fresh.deployQueue = [...squad.queue] as UnitKind[];
+      }
     }
     fresh.running = true;
     prepareQaMode(fresh, qaMode);
@@ -18930,7 +18956,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     void (async () => {
       if (externalSessionRef.current) {
         let committed = false;
-        try { committed = await externalSessionRef.current.onSurvivalCheckpoint?.(run) ?? false; }
+        try { committed = await externalSessionRef.current.onSurvivalCheckpoint?.(run, pendingSurvivalCheckpoint.squad) ?? false; }
         catch { committed = false; }
         if (cancelled) return;
         if (!committed) {
@@ -21631,7 +21657,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 g.survivalCheckpointReceipt = checkpointId;
                 g.paused = true;
                 setPaused(true);
-                setPendingSurvivalCheckpoint({ run: g.survivalRun, checkpointId });
+                setPendingSurvivalCheckpoint({ run: g.survivalRun, checkpointId, squad: captureV100SurvivalSquad(g) });
               }
             }
           }

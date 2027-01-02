@@ -26,7 +26,7 @@ export function V100SurvivalView({ save, waveInput, onWaveInput, onSave, onLoado
       formationKinds: session.formationKinds as UnitKind[],
       selectedSupply: session.selectedSupply as AshfallExternalSession["selectedSupply"],
       onBattleResult: () => setUnexpected(true),
-      onSurvivalCheckpoint: run => onSave(checkpointV100Survival(save, run)),
+      onSurvivalCheckpoint: (run, squad) => onSave(checkpointV100Survival(save, run, { squad })),
       onSurvivalUpgrade: id => onSave(selectV100SurvivalUpgrade(save, active.run.runId, id)),
       onSurvivalSettlement: run => onSave(settleV100Survival(save, run)),
       onSettingsChange: settings => onSave(applyV100SaveMutation(save, (draft: Save) => ({ ...draft, settings: { ...draft.settings, ...settings } }))),

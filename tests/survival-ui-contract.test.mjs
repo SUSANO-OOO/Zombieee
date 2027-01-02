@@ -49,7 +49,8 @@ test("timed pressure changes leave survival warnings intact while story phase ba
 });
 
 test("boss checkpoint blocks upgrade selection until its durable save completes", () => {
-  assert.match(ashfallSource, /setPendingSurvivalCheckpoint\(\{ run: g\.survivalRun, checkpointId \}\)/);
+  assert.match(ashfallSource, /setPendingSurvivalCheckpoint\(\{ run: g\.survivalRun, checkpointId, squad: captureV100SurvivalSquad\(g\) \}\)/);
+  assert.match(ashfallSource, /onSurvivalCheckpoint\?\.\(run, pendingSurvivalCheckpoint\.squad\)/);
   assert.match(ashfallSource, /pendingSurvivalCheckpoint \|\| survivalSavePending/);
   assert.match(ashfallSource, /retrySurvivalCheckpointSave/);
   assert.match(ashfallSource, /selectSurvivalUpgrade\(upgradeId\)/);

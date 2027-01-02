@@ -3,7 +3,8 @@ import test from "node:test";
 import { V100_BOSSES } from "../app/v100Registry.js";
 import { createDefaultV100Save, normalizeV100Save, serializeV100Save, deserializeV100Save } from "../app/v100Save.js";
 import { beginV100Survival, checkpointV100Survival, selectV100SurvivalUpgrade, settleV100Survival, dismissV100SurvivalResult } from "../app/v100SurvivalTransactions.js";
-import { v100SurvivalBossPool } from "../app/v100Survival.js";
+import { v100SurvivalBossPool, v100SurvivalSession } from "../app/v100Survival.js";
+import { captureV100SurvivalSquad } from "../app/v100SurvivalSquad.js";
 import { beginV100Outbreak } from "../app/v100Transactions.js";
 import { v100EquipmentQuantityCap } from "../app/v100Equipment.js";
 import { createSurvivalRun, normalizeSurvivalRun, beginSurvivalWave, completeSurvivalWave, endSurvivalRun, normalizeSurvivalBossPool, SURVIVAL_END_REASONS } from "../app/survival.js";
@@ -62,6 +63,65 @@ function completeThrough(run, finalWave, hp = 540) {
   return current;
 }
 function choose(save) { const run = save.survival.active.run; return selectV100SurvivalUpgrade(save, run.runId, run.pendingUpgradeChoices[0]); }
+
+test("only surviving crew and paid reserves cross a checkpoint, never an active attack", () => {
+  const started = beginV100Survival(ready(), { runId: "squad-boundary" }).save;
+  const run = completeThrough(started.survival.active.run, 5);
+  const [kind] = v100SurvivalSession(started.survival.active, started.settings).formationKinds;
+  const fighter = { side: "human", kind, hp: 12, lane: 2, anchorLane: null, x: 432, cooldown: -.01,
+    supportCooldown: 2, targetId: 5, manualAbility: { kind, phase: "cooldown", cooldownRemaining: 4 } };
+  const game = { survivalRun: { ...run, temporaryUpgradeStacks: { "rapid-redeployment": 1 } },
+    energy: 10, scrap: 1, supportGauge: 6, formationKinds: [kind], deployCooldowns: { [kind]: 9.2 }, deployQueue: [kind],
+    fighters: [fighter, { ...fighter, side:"zombie" }, { ...fighter, hp:0 }, { ...fighter, mayoRetreat:{} },
+      { ...fighter, gateEntering:true, manualAbility:{ kind, phase:"windup", windupRemaining:.2, target:{id:7} } }] };
+  assert.equal(captureV100SurvivalSquad({ ...game, survivalRun:null }), null);
+  const squad = captureV100SurvivalSquad(game);
+  game.deployQueue.pop();
+  fighter.hp = 0;
+  assert.equal(squad.members.length, 2);
+  assert.equal(squad.members[0].hp, 12);
+  assert.equal(squad.members[0].anchorLane, 2);
+  assert.equal(squad.members[0].manualCooldown, 4);
+  assert.equal(squad.members[0].cooldown, 0);
+  assert.equal(squad.members[1].entering, true);
+  assert.ok(squad.members[1].manualCooldown > 0);
+  assert.ok(!JSON.stringify(squad).includes("target"));
+  assert.ok(Math.abs(squad.redeploy[kind] - 10) < 1e-8);
+  assert.deepEqual(squad.queue, [kind]);
+});
+
+test("reopening either side of a boss choice keeps the wounded squad without another reward", () => {
+  const start = beginV100Survival(ready(), { runId: "squad-reload" }).save;
+  const completed = completeThrough(start.survival.active.run, 5);
+  const kind = v100SurvivalSession(start.survival.active, start.settings).formationKinds[0];
+  const first = { kind, hp: 21.5, lane: 0, anchorLane: 1, x: 512, entering: false, cooldown: .25, supportCooldown: 0, manualCooldown: 7 };
+  const squad = { runId: completed.runId, wave: 5, energy: 44, scrap: 470, supportGauge: 28,
+    members: [first, { ...first, lane: 2, hp: 14, manualCooldown: 3 }], queue: [kind], redeploy: { [kind]: 8 } };
+  const applied = checkpointV100Survival(start, completed, { squad });
+  assert.equal(applied.applied, true);
+  const pending = reload(applied.save);
+  const next = reload(choose(pending).save);
+  for (const save of [pending, next]) {
+    assert.deepEqual(v100SurvivalSession(save.survival.active, save.settings).survivalSquad, squad);
+    assert.equal(save.caps, applied.save.caps);
+    assert.deepEqual(save.equipment, applied.save.equipment);
+    assert.equal(checkpointV100Survival(save, completed, { squad }).applied, false);
+  }
+  assert.equal(choose(next).applied, false);
+  const later = completeThrough(next.survival.active.run, 10);
+  const replaced = checkpointV100Survival(next, later, { squad: { ...squad, wave: 10, members: [first] } });
+  assert.equal(replaced.applied, true);
+  assert.deepEqual(reload(replaced.save).survival.active.squad.members, [first]);
+  for (const invalid of [undefined, { ...squad, runId: "other" }, { ...squad, wave: 10 },
+    { ...squad, members: Array(7).fill(first) }, { ...squad, queue: ["bad"] },
+    ...[{ kind:"unknown" }, { hp:0 }, { lane:9 }, { manualCooldown:-1 }].map(p => ({...squad, members:[{ ...first, ...p }]}))]) {
+    const legacy = reload({ ...pending, survival:{ ...pending.survival, active:{ ...pending.survival.active, squad:invalid } } });
+    assert.equal(legacy.survival.active.squad, undefined);
+    assert.equal(legacy.survival.active.run.lastCompletedWave, 5);
+    assert.equal(legacy.caps, pending.caps);
+    assert.equal(choose(legacy).applied, true);
+  }
+});
 
 test("a lethal projectile must be recorded before a survival checkpoint snapshots combat stats", () => {
   const save = beginV100Survival(ready(), { runId: "projectile-before-defeat-ledger" }).save;

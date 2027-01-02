@@ -5,6 +5,7 @@ import { V100_STAGE_IDS, V100_UNITS, v100SupportFor } from './v100Registry.js';
 import { v100EquipmentFor, v100OpeningSupportGauge } from './v100Equipment.js';
 import { SURVIVAL_NORMAL_ENEMY_KINDS, survivalWaveSpawnPlan } from './survivalBattleRuntime.js';
 import { normalizeV100BattleReport } from './v100BattleReport.js';
+import { readV100SurvivalSquad } from './v100SurvivalSquad.js';
 
 const kinds = V100_BATTLE_ADAPTER.BOSS_KIND_BY_V100_ID;
 const equipmentCounts = value => Object.fromEntries(Object.entries(value && typeof value === 'object' ? value : {})
@@ -35,13 +36,14 @@ function validSnapshot(run, receipts, ownedUnitIds) {
 export function normalizeV100SurvivalProgress(raw, receipts, ownedUnitIds) {
   const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const committed = new Set(receipts), run = normalizeSurvivalRun(source.active?.run);
+  const squad = readV100SurvivalSquad(source.active?.squad, run);
   const hasStart = run && committed.has(v100SurvivalReceipt(run.runId, 'start'));
   const finalized = run && committed.has(v100SurvivalReceipt(run.runId, 'result'));
   const hasCheckpoint = run && (run.lastCompletedWave === run.startWave - 1
     || committed.has(v100SurvivalReceipt(run.runId, `checkpoint:${run.lastCompletedWave}`)));
   const active = validSnapshot(run, receipts, ownedUnitIds) && hasStart && !finalized && hasCheckpoint
     && [SURVIVAL_RUN_PHASES.WAVE_READY, SURVIVAL_RUN_PHASES.UPGRADE_SELECTION].includes(run.phase)
-    ? { run, equippedSupportId: v100SupportFor(source.active.equippedSupportId)?.id ?? null,
+    ? { run, ...(squad ? { squad } : {}), equippedSupportId: v100SupportFor(source.active.equippedSupportId)?.id ?? null,
       initialSupportGauge: v100OpeningSupportGauge(run.formation),
       equipmentRewardsTracked: source.active.equipmentRewardsTracked === true,
       receivedEquipmentById: equipmentCounts(source.active.receivedEquipmentById),
@@ -87,5 +89,6 @@ export function v100SurvivalSession(active, settings) {
     formationKinds: v100FormationCombatKinds(run.formation.unitIds), enemyKinds: v100SurvivalEnemyKinds(run),
     selectedSupply: v100SupportSupplyFor(active.equippedSupportId), equippedSupportId: active.equippedSupportId,
     unitLevels: { ...run.formation.unitLevelsByUnit }, vehicleMaxHp: run.crawler.maxHp,
-    equipmentSnapshot: run.formation, initialSupportGauge: active.initialSupportGauge, settings, survivalRun: run };
+    equipmentSnapshot: run.formation, initialSupportGauge: active.initialSupportGauge, settings, survivalRun: run,
+    survivalSquad: active.squad };
 }
