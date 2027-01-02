@@ -26,6 +26,46 @@ function manualCueMix(cueId) {
   }
 }
 
+// Shape the decoded mono takes once, before caching them. The short rush
+// rides on the original release and the low thump stays tied to contact.
+// No extra playing voice or work in the battle loop.
+function shapeFistWave(assetId, buffer) {
+  const hit = assetId === "v105-fist-wave-impact";
+  if (!hit && assetId !== "v105-fist-wave-launch") return;
+  if (buffer?.numberOfChannels !== 1 || typeof buffer.getChannelData !== "function") return;
+  const rate = buffer.sampleRate;
+  if (!(rate >= 16000 && rate <= 192000)) return;
+  const pcm = buffer.getChannelData(0);
+  const start = pcm.findIndex(sample => Math.abs(sample) > .005);
+  if (start < 0) return;
+
+  // A wider snap at the leading edge dies out before the pressure trail.
+  // Fixed seeds keep the effect identical across cache eviction and resume.
+  let seed = hit ? 251 : 947;
+  const blend = hz => 1 - Math.exp(-2 * Math.PI * hz / rate);
+  const air = blend(hit ? 5500 : 3300), body = blend(hit ? 670 : 480);
+  const sweep = hit ? 0 : blend(2150) - body;
+  const bass = blend(hit ? 125 : 170), tone = blend(630);
+  const fast = Math.exp(-1 / (rate * (hit ? .015 : .055)));
+  const slow = Math.exp(-1 / (rate * (hit ? .057 : .092)));
+  let high = 0, mid = 0, low = 0, core = 0, snap = 1, tail = 1;
+  for (let i = start; i < pcm.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+    const noise = seed / 2147483648;
+    high += air * (noise - high);
+    mid += (body + sweep * snap) * (noise - mid);
+    low += bass * (noise - low);
+    core += tone * (pcm[i] - core);
+    const edge = (high - mid) * snap * (hit ? .7 : .36);
+    const rush = (mid - low) * tail * (hit ? 1.32 : 1.72);
+    const fade = Math.min(1, (i - start) / (rate * (hit ? .001 : .034)), (pcm.length - i) / (rate * .04));
+    const sample = core * (hit ? 1.05 : .52) + fade * (rush + edge);
+    pcm[i] = sample / Math.sqrt(1 + 3.6 * sample * sample);
+    snap *= fast;
+    tail *= slow;
+  }
+}
+
 // Keep the recorded muzzle transient sharp, then give the suppressed
 // report a lower, fuller decay without raising the whole effects bus.
 function shotProfile(cueId) {
@@ -1095,6 +1135,7 @@ export class AudioMixer {
         const lifecycleGeneration = this.lifecycleGeneration;
         try {
           const buffer = await this.#decodeRaw(entry.raw);
+          shapeFistWave(assetId, buffer);
           entry.buffer = buffer;
           // AudioBuffer is reusable across context recovery. Keep one decoded
           // copy; an evicted, idle cue can fetch its source again on demand.

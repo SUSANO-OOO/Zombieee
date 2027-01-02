@@ -21529,8 +21529,11 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
         const nextPhase = phaseForBattle(g.definition, g.time) as Game["phase"];
         if (nextPhase !== g.phase) {
           g.phase = nextPhase;
-          g.banner = phaseBannerForBattle(g.definition, nextPhase);
-          g.bannerTime = 3; g.flashOverlay = .15;
+          // Survival keeps the timed pressure changes, but its waves own the alerts.
+          if (!g.survivalRun) {
+            g.banner = phaseBannerForBattle(g.definition, nextPhase);
+            g.bannerTime = 3; g.flashOverlay = .15;
+          }
         }
 
         if (g.survivalRun && g.survivalRuntime) {

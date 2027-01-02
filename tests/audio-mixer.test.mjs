@@ -1536,6 +1536,66 @@ test("Babayaga's normal and manual shots have a stronger body and respect the ca
   await mixer.dispose();
 });
 
+test("Paisen's rush and contact use distinct cached takes, with no second voice or change to the windup", async () => {
+  for (const rate of [44100, 48000]) {
+    const context = new FakeAudioContext();
+    const n = Math.round(rate * .35), offset = Math.round(rate * .01);
+    const tone = Float32Array.from({length:n}, (_, i) => i < offset ? 0 :
+      .25 * Math.sin((i - offset) * 2 * Math.PI * 150 / rate) * Math.exp(-18 * (i - offset) / rate));
+    let decodes = 0;
+    context.decodeAudioData = async () => {
+      decodes++;
+      const samples = tone.slice();
+      return { sampleRate:rate, duration:n / rate, length:n, numberOfChannels:1,
+        getChannelData(channel) { assert.equal(channel, 0); return samples; } };
+    };
+    const mixer = createAudioMixer({
+      manifest: V100_AUDIO_MANIFEST,
+      contextFactory: () => context,
+      fetcher: async () => ({ok:true, arrayBuffer:async () => new ArrayBuffer(1)}),
+      enableAcknowledgementTone: false,
+    });
+    await mixer.unlock();
+    const played = {};
+    for (const role of ["charge", "launch", "impact"]) {
+      const cue = "v105-fist-wave-" + role;
+      const before = context.sources.length;
+      const handle = await mixer.play(cue, {pan:.4});
+      const voice = mixer.activeVoices.get(handle.id);
+      assert.equal(context.sources.length, before + 1);
+      assert.equal(voice.panner.pan.value, .4);
+      const samples = voice.source.buffer.getChannelData(0);
+      assert.equal(samples.length, n);
+      assert.deepEqual(samples.slice(0, offset), tone.slice(0, offset));
+      assert.ok(samples.every(v => Math.abs(v) < .53));
+      played[role] = samples.slice();
+      handle.stop(0);
+      assert.equal(mixer.activeVoices.size, 0);
+      const decoded = decodes;
+      context.currentTime += 1;
+      const replay = await mixer.play(cue);
+      assert.equal(decodes, decoded);
+      assert.deepEqual(mixer.activeVoices.get(replay.id).source.buffer.getChannelData(0), played[role]);
+      replay.stop(0);
+    }
+    assert.deepEqual(played.charge, tone);
+    // Measure the broad, fast transients separately from the low carrier.
+    const changes = (pcm, start, end) => {
+      const first = offset + Math.floor(start * rate), last = offset + Math.floor(end * rate);
+      let sum = 0;
+      for (let i = first; i < last; i++) sum += Math.abs(pcm[i + 1] - pcm[i]);
+      return sum / (last - first);
+    };
+    const early = pcm => changes(pcm, 0, .01);
+    const swell = pcm => changes(pcm, .025, .045);
+    assert.ok(early(played.impact) > early(played.launch) * 2);
+    assert.ok(swell(played.launch) > early(played.launch));
+    assert.ok(swell(played.launch) > swell(tone) * 2);
+    assert.ok(changes(played.impact, .24, .31) < early(played.impact) * .03);
+    await mixer.dispose();
+  }
+});
+
 test("manual hit sounds stand out from the mark and flight cues without changing unrelated sounds", async () => {
   const context = new FakeAudioContext();
   const mixer = createAudioMixer({
