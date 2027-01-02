@@ -37,7 +37,7 @@ import { rememberV177HumanCorpsePaint, pruneV177HumanCorpsePaints, v177HumanCorp
 import {rememberV177BossCorpsePaint,pruneV177BossCorpsePaints,v177BossCorpsePresentation,drawV177BossCorpsePaint,V177_CONTINUOUS_BOSS_CORPSE_KINDS} from "./v177BossCorpsePresentation.js";
 import { pruneV177JointActorHistory, v177JointActorKey, recordV177JointBodyCorrection, recordV177JointBodyShift } from "./v177JointActorHistory.js";
 import { rememberV177HitStrength, v177HitReactionStrength, v177HitReactionState } from "./v177HitReaction.js";
-import { supportsFocusFire, focusTapTarget, toggleFocusFire, focusedEnemyId, createFocusContact, focusFireView, teamImpactSample } from "./focusFire.js";
+import { supportsFocusFire, focusTapTarget, toggleFocusFire, focusedEnemyId, createFocusContact, focusFireView, teamImpactSample, focusOrderAreas } from "./focusFire.js";
 import { drawFocusFire } from "./focusFireVfx.js";
 import { rememberV177TurnedCorpsePaint, rememberV177TurnedBirth, v177TurnedGetupDirection,
   v177TurnedGetupPose, readV177TurnedBirthPresentation, pruneV177TurnedCorpsePaints } from "./v177TurnedGetupPresentation.js";
@@ -25836,6 +25836,7 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
                 id: fighter.id,
                 kind: fighter.kind,
                 available: fighter.kind === "brute" ? stomp !== null : canActivateManualAbility({ fighter, fighters: candidates }),
+                held: manualPointerHolds.reserved(g, fighter),
                 ...(stomp ? { targetIds: stomp.targetIds } : {}),
                 x: fighter.x,
                 y: fighter.y,
@@ -25860,6 +25861,8 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
         ]));
         const abilityLayoutInput = {
           fighters: readyAbilityFighters,
+          focusAreas: readyAbilityFighters.some(fighter => !fighter.available) && supportsFocusFire(g)
+            ? focusOrderAreas(g.fighters, v102GoreBodyHeight, transform) : [],
           obstacles: obstacleRects,
           displayWidth: canvasRect.width,
           displayHeight: canvasRect.height,

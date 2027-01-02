@@ -31,6 +31,20 @@ function eligible(f) {
     && f.targetable !== false && !f.gateEntering && !f.contained;
 }
 
+// Protect the torso a player sees. Touch browsers can snap a tap beside a
+// disabled button into its transparent padding, even with a smaller glyph.
+export function focusOrderAreas(fighters, heightFor, { scale, offsetX, offsetY }) {
+  const areas = [];
+  for (const f of fighters) {
+    if (!eligible(f)) continue;
+    const height = heightFor(f) * scale;
+    const y = offsetY + f.y * scale - height * .48;
+    const half = Math.max(16, Math.min(36, height * .32));
+    areas.push({ x: offsetX + f.x * scale - 12, y: y - half, width: 24, height: 2 * half });
+  }
+  return areas;
+}
+
 export function focusTapTarget(fighters, point, heightFor, scale = 1) {
   let best = null;
   let score = Infinity;

@@ -1683,6 +1683,18 @@
     [
       "  game.survivalRuntime = createSurvivalCombatRuntime(run);\n  game.survivalCheckpointReceipt = null;",
       "  game.survivalRuntime = createSurvivalCombatRuntime(run);\n  if (v100) game.kills = run.stats.kills;\n  game.survivalCheckpointReceipt = null;"
+    ],
+    [
+      "import { supportsFocusFire, focusTapTarget, toggleFocusFire, focusedEnemyId, createFocusContact, focusFireView, teamImpactSample } from \"./focusFire.js\";",
+      "import { supportsFocusFire, focusTapTarget, toggleFocusFire, focusedEnemyId, createFocusContact, focusFireView, teamImpactSample, focusOrderAreas } from \"./focusFire.js\";"
+    ],
+    [
+      "                ...(stomp ? { targetIds: stomp.targetIds } : {}),",
+      "                held: manualPointerHolds.reserved(g, fighter),\n                ...(stomp ? { targetIds: stomp.targetIds } : {}),"
+    ],
+    [
+      "          fighters: readyAbilityFighters,\n          obstacles: obstacleRects,",
+      "          fighters: readyAbilityFighters,\n          focusAreas: readyAbilityFighters.some(fighter => !fighter.available) && supportsFocusFire(g)\n            ? focusOrderAreas(g.fighters, v102GoreBodyHeight, transform) : [],\n          obstacles: obstacleRects,"
     ]
   ],
   "app/manualAbilities.js": [
@@ -1709,6 +1721,22 @@
     [
       "export function canActivateManualAbility({ fighter, fighters = [] } = {}) {\n  if (!isManualAbilityReady(fighter)) return false;\n  return selectManualAbilityTarget({ owner: fighter, fighters }) !== null;\n}\n",
       "export function canActivateManualAbility({ fighter, fighters = [] } = {}) {\n  if (!isManualAbilityReady(fighter)) return false;\n  // For these two throws, any enemy in range can start the ability. Ranking\n  // blast locations and choosing salvo points is only needed when aiming.\n  if (fighter.kind === \"zakimiya\" || fighter.kind === \"mrs-chiha\") {\n    const ability = MANUAL_ABILITY_REGISTRY[fighter.kind];\n    return fighters.some(candidate =>\n      livingEnemyInRange(fighter, candidate, ability.minRange ?? 0, ability.throwRange ?? ability.maxRange));\n  }\n  return selectManualAbilityTarget({ owner: fighter, fighters }) !== null;\n}\n"
+    ],
+    [
+      "export function layoutManualAbilityIcons({\n  fighters = [],\n  obstacles = [],",
+      "export function layoutManualAbilityIcons({\n  fighters = [],\n  obstacles = [],\n  focusAreas = [],"
+    ],
+    [
+      "    const blockedLocalCandidates = [];\n    for (const [offsetX, offsetY] of ICON_OFFSETS) {",
+      "    const blockedLocalCandidates = [];\n    const overEnemy = [];\n    for (const [offsetX, offsetY] of ICON_OFFSETS) {"
+    ],
+    [
+      "      if (isBlocked(rect)) blockedLocalCandidates.push(rect);\n      else yield rect;\n    }\n    const globalCandidates = [];",
+      "      if (isBlocked(rect)) blockedLocalCandidates.push(rect);\n      else if (fighter.available === false && focusAreas.some(area => overlaps(rect, area, 8))) overEnemy.push(rect);\n      else yield rect;\n    }\n    // Keep the control near its owner if the whole local area is occupied.\n    yield* overEnemy;\n    const globalCandidates = [];"
+    ],
+    [
+      "  const assigned = new Map();\n  for (const { fighter, anchor } of pending) {\n    const seen = new Set();",
+      "  const assigned = new Map();\n  // The DOM keeps a pressed or hovered control under the pointer. Reserve\n  // that actual rectangle before placing any other member of the squad.\n  for (const { fighter } of pending) {\n    const held = fighter.held;\n    if (fighter.available && held && held.kind === fighter.kind) {\n      assigned.set(fighter.id, { x: held.x, y: held.y, width: hitSize, height: hitSize });\n    }\n  }\n  for (const { fighter, anchor } of pending) {\n    if (assigned.has(fighter.id)) continue;\n    const seen = new Set();"
     ]
   ],
   "app/v105CurrentAbilityPose.js": [
