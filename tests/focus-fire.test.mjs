@@ -31,6 +31,27 @@ test("wave 11: leave the runner's torso free of a waiting medic's invisible touc
   }
 });
 
+test("wave 11: a seventh icon can step to the side of a held line before covering the crusher", () => {
+  const occupied = [[544,116], [605,138], [635,81], [686,74], [677,149], [632,212]];
+  const squad = occupied.map(([x, y], id) => ({
+    id, kind: "ranger", available: true, screenX: x, screenY: y,
+    held: { x: x - 22, y: y - 22, kind: "ranger" },
+  }));
+  const focusAreas = [{ x: 719, y: 90, width: 55, height: 62 }, { x: 695, y: 150, width: 26, height: 54 }];
+  const clear = layoutManualAbilityIcons({
+    fighters: [...squad, { id: 7, kind: "medic", available: false, screenX: 657, screenY: 95 }],
+    displayWidth: 844, displayHeight: 340, safeInsets: { top: 52, bottom: 84 },
+    focusAreas,
+  });
+  assert.equal(clear.length, 7);
+  const badge = clear.find(icon => icon.fighterId === 7);
+  for (const area of focusAreas) {
+    assert.ok(badge.x + badge.hitSize + 8 <= area.x || badge.x >= area.x + area.width + 8
+      || badge.y + badge.hitSize + 8 <= area.y || badge.y >= area.y + area.height + 8);
+  }
+  assert.ok(Math.hypot(badge.x + 22 - 657, badge.y + 22 - 95) < 180);
+});
+
 test("a held marksman's real button reserves its space even as the squad changes order", () => {
   const holds = createManualAbilityPointerHold(), world = {};
   const owner = { id: 6, kind: "ranger", available: true, screenX: 530, screenY: 95 };

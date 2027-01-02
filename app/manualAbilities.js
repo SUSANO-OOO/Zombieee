@@ -1649,8 +1649,6 @@ export function layoutManualAbilityIcons({
       else if (fighter.available === false && focusAreas.some(area => overlaps(rect, area, 8))) overEnemy.push(rect);
       else yield rect;
     }
-    // Keep the control near its owner if the whole local area is occupied.
-    yield* overEnemy;
     const globalCandidates = [];
     const spacing = hitSize + 2;
     for (let y = placementTopInset; y <= height - bottomInset - hitSize; y += spacing) {
@@ -1671,6 +1669,16 @@ export function layoutManualAbilityIcons({
       );
       return leftDistance - rightDistance || left.y - right.y || left.x - right.x;
     });
+    // A full squad can fill the crown on short screens. Check the nearest
+    // free places on the same local grid before covering a target. Do not
+    // send an idle badge across the battlefield to avoid a dense enemy pack.
+    if (overEnemy.length) {
+      for (const rect of globalCandidates) {
+        if (Math.hypot(rect.x + hitSize / 2 - anchor.x, rect.y + hitSize / 2 - anchor.y) > 4 * hitSize) break;
+        if (!focusAreas.some(area => overlaps(rect, area, 8))) yield rect;
+      }
+      yield* overEnemy;
+    }
     yield* globalCandidates;
     yield* blockedLocalCandidates;
   }

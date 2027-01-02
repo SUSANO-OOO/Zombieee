@@ -1732,11 +1732,15 @@
     ],
     [
       "      if (isBlocked(rect)) blockedLocalCandidates.push(rect);\n      else yield rect;\n    }\n    const globalCandidates = [];",
-      "      if (isBlocked(rect)) blockedLocalCandidates.push(rect);\n      else if (fighter.available === false && focusAreas.some(area => overlaps(rect, area, 8))) overEnemy.push(rect);\n      else yield rect;\n    }\n    // Keep the control near its owner if the whole local area is occupied.\n    yield* overEnemy;\n    const globalCandidates = [];"
+      "      if (isBlocked(rect)) blockedLocalCandidates.push(rect);\n      else if (fighter.available === false && focusAreas.some(area => overlaps(rect, area, 8))) overEnemy.push(rect);\n      else yield rect;\n    }\n    const globalCandidates = [];"
     ],
     [
       "  const assigned = new Map();\n  for (const { fighter, anchor } of pending) {\n    const seen = new Set();",
       "  const assigned = new Map();\n  // The DOM keeps a pressed or hovered control under the pointer. Reserve\n  // that actual rectangle before placing any other member of the squad.\n  for (const { fighter } of pending) {\n    const held = fighter.held;\n    if (fighter.available && held && held.kind === fighter.kind) {\n      assigned.set(fighter.id, { x: held.x, y: held.y, width: hitSize, height: hitSize });\n    }\n  }\n  for (const { fighter, anchor } of pending) {\n    if (assigned.has(fighter.id)) continue;\n    const seen = new Set();"
+    ],
+    [
+      "    yield* globalCandidates;\n    yield* blockedLocalCandidates;",
+      "    // A full squad can fill the crown on short screens. Check the nearest\n    // free places on the same local grid before covering a target. Do not\n    // send an idle badge across the battlefield to avoid a dense enemy pack.\n    if (overEnemy.length) {\n      for (const rect of globalCandidates) {\n        if (Math.hypot(rect.x + hitSize / 2 - anchor.x, rect.y + hitSize / 2 - anchor.y) > 4 * hitSize) break;\n        if (!focusAreas.some(area => overlaps(rect, area, 8))) yield rect;\n      }\n      yield* overEnemy;\n    }\n    yield* globalCandidates;\n    yield* blockedLocalCandidates;"
     ]
   ],
   "app/v105CurrentAbilityPose.js": [
