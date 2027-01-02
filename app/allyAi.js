@@ -5,6 +5,7 @@ import {
   isMayoBossFlankTarget,
   normalAttackReach,
 } from "./combatLifecycle.js";
+import { SURVIVAL_DEFENSE_FRONT } from "./survivalBattleRuntime.js";
 
 export const ALLY_AI_INTENTS = Object.freeze({
   HOLD_POSITION: "hold-position",
@@ -240,9 +241,18 @@ function selectEnemy({
       enemy.crawlerDefenseCapacity,
       maxPursuersPerEnemy,
     )));
+    // A guard can be locked on to the last spitter without ever reaching
+    // it past the survival line. Let an adjacent shooter close the gap.
+    // Only the actual position above determines whether this shot can fire.
+    const finishAtLine = missionType === "survival" && enemies.length === 1
+      && unit.ranged && !sameLane && !enemy.boss && enemy.combatReady === true
+      && enemy.x > SURVIVAL_DEFENSE_FRONT.pursuitLimitX && claimed >= maxPursuersPerEnemy
+      && canNormalAttackTarget({
+        attacker: { ...attacker, x: SURVIVAL_DEFENSE_FRONT.pursuitLimitX }, target, hasLineOfSight,
+      });
     const claimAvailable = urgentDefense
       ? contact || retaliation || coveringFire || isPrevious || claimed < emergencyCapacity
-      : hardEngagement || local || isPrevious || claimed < maxPursuersPerEnemy;
+      : hardEngagement || local || isPrevious || claimed < maxPursuersPerEnemy || finishAtLine;
     // The perimeter belongs to the defended position, not to a moving pursuer.
     // Ranged defenders can still fire across it from a legal firing position.
     const threateningDefense = missionType !== 'timed-defense' || urgentDefense || contact || attackable

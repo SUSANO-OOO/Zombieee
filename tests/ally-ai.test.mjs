@@ -10,6 +10,7 @@ import {
   mayoBossFlankLane,
 } from "../app/allyAi.js";
 import { createBattleDefinition } from "../app/battleDefinitions.js";
+import { survivalDefenseDestination, SURVIVAL_DEFENSE_FRONT } from "../app/survivalBattleRuntime.js";
 import { advanceTowardLane } from "../app/lanePlanner.js";
 import { CAMPAIGN_STAGES } from "../app/campaign.js";
 import {
@@ -1172,6 +1173,39 @@ test("S22: a defender steps across only for a real attack on a nearby ally, then
   ]) assert.equal(decideAllyIntent({ ...input, ...change }).destinationLane, unit.lane);
   const breach = { ...shield, id: 9, lane: 0, y: 240, attackingCrawler: true };
   assert.equal(decideAllyIntent({ ...input, enemies: [threat, breach] }).targetId, breach.id);
+});
+
+test("survival wave 3: a guard at the pursuit limit cannot reserve the last spitter away from a marksman", () => {
+  const spitter = { id: 18, kind: "spitter", side: "zombie", lane: 2, x: 839.52, y: 323.1,
+    bodyRadius: 11, hp: 22, combatReady: true, strikingAlly: true };
+  const unit = { id: 9, kind: "ranger", side: "human", lane: 1, x: 682.32, y: 285,
+    bodyRadius: 11, range: 145, ranged: true, allowAdjacentLaneTargets: true };
+  const input = { missionType: "survival", unit, enemies: [spitter], claims: new Map([[18, 1]]),
+    maxPursuersPerEnemy: 1, localThreatRadius: 275, rangePadding: 18, hasLineOfSight: true };
+  const guard = { ...unit, kind: "guardian", ranged: false, range: 32,
+    x: SURVIVAL_DEFENSE_FRONT.pursuitLimitX, lane: 2, y: 325 };
+  const inReach = attacker => canNormalAttackTarget({ attacker, target: spitter, hasLineOfSight: true });
+  assert.equal(inReach(guard), false);
+  assert.equal(inReach(unit), false);
+  const move = decideAllyIntent(input);
+  assert.equal(move.targetId, spitter.id);
+  assert.equal(move.attackable, false);
+  assert.equal(move.moveDirection, 1);
+  const x = survivalDefenseDestination({ aiProfile: "marksman", desiredX: move.destinationX });
+  assert.ok(x <= SURVIVAL_DEFENSE_FRONT.pursuitLimitX);
+  const firing = { ...unit, x };
+  assert.equal(inReach(firing), true);
+  assert.equal(decideAllyIntent({ ...input, unit: firing }).attackable, true);
+  // A gap between projectiles must not make the marksman turn back.
+  assert.equal(decideAllyIntent({ ...input, enemies: [{ ...spitter, strikingAlly: false }] }).targetId, 18);
+
+  for (const change of [
+    { missionType: "assault" }, { missionType: "timed-defense" }, { hasLineOfSight: false },
+    { unit: { ...unit, lane: 0, y: 240 } }, { unit: { ...unit, allowAdjacentLaneTargets: false } },
+    { enemies: [{ ...spitter, combatReady: false }] }, { enemies: [{ ...spitter, hp: 0 }] },
+    { enemies: [{ ...spitter, x: 975 }] }, { enemies: [{ ...spitter, boss: true }] },
+    { enemies: [spitter, { ...spitter, id: 19, lane: 0 }] },
+  ]) assert.notEqual(decideAllyIntent({ ...input, ...change }).targetId, spitter.id);
 });
 
 test("cover fire interrupts an old target while returning to formation but still requires a clear shot", () => {
