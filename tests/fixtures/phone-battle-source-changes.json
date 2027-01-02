@@ -1679,6 +1679,10 @@
     [
       "                setPendingSurvivalCheckpoint({ run: g.survivalRun, checkpointId });",
       "                setPendingSurvivalCheckpoint({ run: g.survivalRun, checkpointId, squad: captureV100SurvivalSquad(g) });"
+    ],
+    [
+      "  game.survivalRuntime = createSurvivalCombatRuntime(run);\n  game.survivalCheckpointReceipt = null;",
+      "  game.survivalRuntime = createSurvivalCombatRuntime(run);\n  if (v100) game.kills = run.stats.kills;\n  game.survivalCheckpointReceipt = null;"
     ]
   ],
   "app/manualAbilities.js": [

@@ -2125,6 +2125,7 @@ const initialSurvivalGame = ({
   };
   game.survivalRun = run;
   game.survivalRuntime = createSurvivalCombatRuntime(run);
+  if (v100) game.kills = run.stats.kills;
   game.survivalCheckpointReceipt = null;
   game.baseHp = run.crawler.hp;
   game.baseMaxHp = run.crawler.maxHp;

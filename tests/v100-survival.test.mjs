@@ -64,6 +64,24 @@ function completeThrough(run, finalWave, hp = 540) {
 }
 function choose(save) { const run = save.survival.active.run; return selectV100SurvivalUpgrade(save, run.runId, run.pendingUpgradeChoices[0]); }
 
+test("withdrawal and wave clear count only new kills on top of the resumed HUD", () => {
+  const started = beginV100Survival(ready(), { runId: "resumed-kills" }).save;
+  const checkpoint = checkpointV100Survival(started, completeThrough(started.survival.active.run, 5)).save;
+  const run = choose(checkpoint).save.survival.active.run;
+  const queued = advanceSurvivalCombat(createSurvivalCombatRuntime(run), run, {
+    seconds: 2, crawlerHp: 540, livingHumanCount: 6, totalKills: run.stats.kills,
+  });
+  const frame = {
+    seconds: 1 / 60, crawlerHp: 540, livingHumanCount: 6, totalKills: run.stats.kills + 2,
+    combatStats: { enemyDefeatsByKind: { walker: 2 } }, activeEnemyCount: 0, pendingSpawnCount: 0,
+  };
+  const withdrawn = captureUnfinishedSurvivalCombatStats(queued.runtime, queued.run, frame);
+  const cleared = advanceSurvivalCombat(queued.runtime, queued.run, frame).run;
+  assert.equal(cleared.lastCompletedWave, 6);
+  assert.equal(withdrawn.stats.kills, 17);
+  assert.equal(cleared.stats.kills, 17);
+});
+
 test("only surviving crew and paid reserves cross a checkpoint, never an active attack", () => {
   const started = beginV100Survival(ready(), { runId: "squad-boundary" }).save;
   const run = completeThrough(started.survival.active.run, 5);
