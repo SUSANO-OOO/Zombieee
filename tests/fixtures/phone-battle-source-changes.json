@@ -1611,6 +1611,30 @@
     [
       "          g.banner = phaseBannerForBattle(g.definition, nextPhase);\n          g.bannerTime = 3; g.flashOverlay = .15;",
       "          // Survival keeps the timed pressure changes, but its waves own the alerts.\n          if (!g.survivalRun) {\n            g.banner = phaseBannerForBattle(g.definition, nextPhase);\n            g.bannerTime = 3; g.flashOverlay = .15;\n          }"
+    ],
+    [
+      "import { focusTapTarget, toggleFocusFire, focusedEnemyId, createFocusContact, focusFireView, teamImpactSample } from \"./focusFire.js\";",
+      "import { supportsFocusFire, focusTapTarget, toggleFocusFire, focusedEnemyId, createFocusContact, focusFireView, teamImpactSample } from \"./focusFire.js\";"
+    ],
+    [
+      "  focusTap?: { x: number; y: number; world: Game; targetId: number } };",
+      "  focusTap?: { x: number; y: number; world: Game; targetId: number; wave?: number } };"
+    ],
+    [
+      "          || !world.definition.missionConfig.v100StageNumber || world.survivalRun) return;",
+      "          || !supportsFocusFire(world)) return;"
+    ],
+    [
+      "        focusTap: { x: event.clientX, y: event.clientY, world, targetId: enemy.id },",
+      "        focusTap: { x: event.clientX, y: event.clientY, world, targetId: enemy.id, wave: world.survivalRun?.currentWave },"
+    ],
+    [
+      "    if (tap && (tap.world !== g || selectedActionRef.current || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 14)) return;",
+      "    if (tap && (tap.world !== g || tap.wave !== g.survivalRun?.currentWave || selectedActionRef.current\n        || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 14)) return;"
+    ],
+    [
+      "  const showFocusHint = screen === \"battle\" && !isSurvivalBattle && !selectedAction\n    && Boolean(gameRef.current.definition.missionConfig.v100StageNumber)\n    && (focusView || (hud.summonedCount > 0 && !gameRef.current.barricadeVulnerable && hud.wave <= 2));",
+      "  const showFocusHint = screen === \"battle\" && !selectedAction && supportsFocusFire(gameRef.current)\n    && (focusView || (hud.summonedCount > 0 && (isSurvivalBattle\n      ? hud.wave === gameRef.current.survivalRun?.startWave\n      : !gameRef.current.barricadeVulnerable && hud.wave <= 2)));"
     ]
   ],
   "app/manualAbilities.js": [

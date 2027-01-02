@@ -1,14 +1,30 @@
 import { SUPPORT_GAUGE_MAX } from "./gameRules.js";
+import { SURVIVAL_RUN_PHASES } from "./survival.js";
 import { isKuromeClone } from "./kuromeBoss.js";
 import { v104ContactIsHard } from "./v104CombatAudio.js";
 import { rememberTeamImpact } from "./v177HitReaction.js";
 
-// Orders are scoped to one battle. Effects may replace Fighter objects, so
-// use their stable IDs. Only the existing support meter survives a checkpoint.
+// Effects may replace fighters and the run snapshot every tick. Track stable
+// IDs within one wave. Only the existing support meter survives a checkpoint.
 const orders = new WeakMap();
 export const FOCUS_SECONDS = 6;
 export const FOLLOW_SECONDS = 1.5;
 export const FOLLOW_SUPPORT = 5;
+
+export function supportsFocusFire(world) {
+  const run = world.survivalRun;
+  if (!run) return Boolean(world.definition?.missionConfig?.v100StageNumber);
+  return run.modePolicy === "v100" && run.phase === SURVIVAL_RUN_PHASES.IN_WAVE;
+}
+
+function currentOrder(world) {
+  const order = orders.get(world);
+  if (!order) return null;
+  const run = world.survivalRun;
+  if (order.runId !== run?.runId || order.wave !== run?.currentWave
+      || (run && !supportsFocusFire(world))) return null;
+  return order;
+}
 
 function eligible(f) {
   return f?.side === "zombie" && f.hp > 0 && f.combatReady === true
@@ -36,7 +52,7 @@ export function focusTapTarget(fighters, point, heightFor, scale = 1) {
 }
 
 export function focusedEnemyId(world) {
-  const order = orders.get(world);
+  const order = currentOrder(world);
   if (!order?.lock || world.over || world.time >= order.lock.until) return null;
   return order.lock.id;
 }
@@ -45,7 +61,7 @@ export function focusedEnemyId(world) {
 // at draw time. Resolve the impulse in that space, even on a rear attack.
 export function teamImpactSample(sample, world, actor, facing) {
   if (sample?.requestedState !== "hit-heavy") return sample;
-  const hit = orders.get(world)?.impact;
+  const hit = currentOrder(world)?.impact;
   if (!hit || hit.id !== actor.id || !(actor.hp > 0)) return sample;
   const age = world.time - hit.at;
   if (age < 0 || age >= .22) return sample;
@@ -53,11 +69,11 @@ export function teamImpactSample(sample, world, actor, facing) {
 }
 
 export function toggleFocusFire(world, target) {
-  if (!world.running || world.paused || world.over || !world.definition?.missionConfig?.v100StageNumber
-      || world.survivalRun || !eligible(target)) return null;
-  let order = orders.get(world);
+  if (!world.running || world.paused || world.over || !supportsFocusFire(world) || !eligible(target)) return null;
+  let order = currentOrder(world);
   if (!order) {
-    order = { paid: new Set(), lock: null, impact: null };
+    order = { runId: world.survivalRun?.runId, wave: world.survivalRun?.currentWave,
+      paid: new Set(), lock: null, impact: null };
     orders.set(world, order);
   }
   if (target.id === focusedEnemyId(world)) {
@@ -111,7 +127,7 @@ export function createFocusContact(heightFor, playCue) {
 }
 
 export function focusFireView(world) {
-  const order = orders.get(world);
+  const order = currentOrder(world);
   if (!order) return null;
   const id = focusedEnemyId(world);
   const target = id === null ? null : world.fighters.find(f => f.id === id && eligible(f));

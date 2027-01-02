@@ -122,6 +122,48 @@ test("orders can switch, cancel and expire on the combat clock, isolated per bat
   }
 });
 
+test("survival orders reward a real pair once per enemy and expire with the wave", () => {
+  const { g, crusher, hit } = encounter();
+  g.definition = { missionConfig: {} };
+  const run = { modePolicy: "v100", runId: "battle", currentWave: 11, phase: "in-wave" };
+  g.survivalRun = run;
+  assert.equal(toggleFocusFire(g, crusher), "focus");
+  assert.equal(hit(5), null);
+  g.survivalRun = { ...run, speed: 2 };
+  assert.equal(hit(6).amount, 5);
+  assert.equal(toggleFocusFire(g, crusher), "cancel");
+  assert.equal(toggleFocusFire(g, crusher), "focus");
+  assert.equal(hit(5), null);
+  assert.equal(hit(6), null);
+  assert.equal(g.supportGauge, 68);
+  // A new wave cannot inherit a lock, a highlight or a payment from a reused ID.
+  g.survivalRun = { ...run, currentWave: 12 };
+  assert.equal(focusedEnemyId(g), null);
+  assert.equal(focusFireView(g), null);
+  assert.equal(hit(6), null);
+  assert.equal(toggleFocusFire(g, crusher), "focus");
+  assert.equal(hit(6), null);
+  assert.equal(hit(5).amount, 5);
+  g.survivalRun = { ...run, currentWave: 12, runId: "retry" };
+  assert.equal(focusFireView(g), null);
+  assert.equal(g.supportGauge, 73);
+});
+
+test("only a live v100 wave accepts an order, including when the tap crosses a checkpoint", () => {
+  const { g, crusher, hit } = encounter();
+  const run = { modePolicy: "v100", runId: "battle", currentWave: 15, phase: "in-wave" };
+  g.survivalRun = run;
+  assert.equal(toggleFocusFire(g, crusher), "focus");
+  assert.equal(hit(5), null);
+  for (const change of [{phase:"wave-ready"}, {phase:"upgrade-selection"}, {phase:"ended"}, {modePolicy:"legacy"}]) {
+    g.survivalRun = { ...run, ...change };
+    assert.equal(focusFireView(g), null);
+    assert.equal(toggleFocusFire(g, crusher), null);
+    assert.equal(hit(6), null);
+  }
+  assert.equal(g.supportGauge, 63);
+});
+
 test("an order breaks an ordinary lock and leaves defense, rescue, reach and sight intact", () => {
   const { unit, walker, crusher } = encounter();
   const old = {targetId:walker.id};
@@ -130,9 +172,11 @@ test("an order breaks an ordinary lock and leaves defense, rescue, reach and sig
     hasLineOfSight:true, ...extra });
   assert.equal(choose({}).targetId, walker.id);
   assert.equal(choose({focused:true}).targetId, crusher.id);
+  assert.equal(choose({focused:true}, {}, {missionType:"survival"}).targetId, crusher.id);
   for (const threat of [{strikingSelf:true}, {strikingAlly:true}, {attackingCrawler:true},
     {threatensBase:true}, {x:270}]) {
     assert.equal(choose({focused:true}, threat).targetId, walker.id);
+    assert.equal(choose({focused:true}, threat, {missionType:"survival"}).targetId, walker.id);
   }
   for (const invalid of [{x:690}, {hp:0}, {combatReady:false}, {targetable:false}]) {
     assert.equal(choose({...invalid,focused:true}).targetId, walker.id);

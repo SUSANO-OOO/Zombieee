@@ -36,7 +36,7 @@ import { rememberV177HumanCorpsePaint, pruneV177HumanCorpsePaints, v177HumanCorp
 import {rememberV177BossCorpsePaint,pruneV177BossCorpsePaints,v177BossCorpsePresentation,drawV177BossCorpsePaint,V177_CONTINUOUS_BOSS_CORPSE_KINDS} from "./v177BossCorpsePresentation.js";
 import { pruneV177JointActorHistory, v177JointActorKey, recordV177JointBodyCorrection, recordV177JointBodyShift } from "./v177JointActorHistory.js";
 import { rememberV177HitStrength, v177HitReactionStrength, v177HitReactionState } from "./v177HitReaction.js";
-import { focusTapTarget, toggleFocusFire, focusedEnemyId, createFocusContact, focusFireView, teamImpactSample } from "./focusFire.js";
+import { supportsFocusFire, focusTapTarget, toggleFocusFire, focusedEnemyId, createFocusContact, focusFireView, teamImpactSample } from "./focusFire.js";
 import { drawFocusFire } from "./focusFireVfx.js";
 import { rememberV177TurnedCorpsePaint, rememberV177TurnedBirth, v177TurnedGetupDirection,
   v177TurnedGetupPose, readV177TurnedBirthPresentation, pruneV177TurnedCorpsePaints } from "./v177TurnedGetupPresentation.js";
@@ -736,7 +736,7 @@ type MusicMode = "normal" | "pressure" | "danger" | "boss";
 type QaMode = "endgame" | "takuya-entrance" | "ai-reacquire" | "roles" | "zakimiya" | "new-playables" | "mayo" | "supplies" | "airstrike" | "crawler" | "loadout" | "dialogue" | "stress" | "lifecycle" | "barks" | "sprites";
 type SelectedAction = `supply:${SupplyKind}` | "airstrike" | null;
 type PointerGestureState = { blocked: boolean; rejected: boolean; captureTarget: HTMLCanvasElement | null;
-  focusTap?: { x: number; y: number; world: Game; targetId: number } };
+  focusTap?: { x: number; y: number; world: Game; targetId: number; wave?: number } };
 type EventDestination = "map" | "battle" | "battle-resume" | "result";
 type PauseAction = "restart" | "loadout" | "withdraw";
 
@@ -17463,11 +17463,11 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     if (!selectedActionRef.current) {
       const world = gameRef.current;
       if (!event.isPrimary || event.button !== 0 || !world.running || world.paused || world.over
-          || !world.definition.missionConfig.v100StageNumber || world.survivalRun) return;
+          || !supportsFocusFire(world)) return;
       const enemy = focusTapTarget(world.fighters, pointerWorldPosition(event), v102GoreBodyHeight, canvasTransformRef.current.scale);
       if (enemy) pointerGestureStateRef.current.set(event.pointerId, {
         blocked: false, rejected: false, captureTarget: null,
-        focusTap: { x: event.clientX, y: event.clientY, world, targetId: enemy.id },
+        focusTap: { x: event.clientX, y: event.clientY, world, targetId: enemy.id, wave: world.survivalRun?.currentWave },
       });
       return;
     }
@@ -17513,7 +17513,8 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
     const g = gameRef.current;
     if (!g.running || g.paused || g.over) return;
     const tap = gesture?.focusTap;
-    if (tap && (tap.world !== g || selectedActionRef.current || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 14)) return;
+    if (tap && (tap.world !== g || tap.wave !== g.survivalRun?.currentWave || selectedActionRef.current
+        || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 14)) return;
     if (!selectedActionRef.current) {
       if (triggerKuromeEmergencyEvadeAt(x, y)) return;
       if (triggerDrumAt(x, y, Boolean(tap)) || !tap) return;
@@ -26004,9 +26005,10 @@ export function AshfallGame({ externalSession = null }: { externalSession?: Ashf
   const stationMissionHud = hud.missionType === "escort" || hud.missionType === "sequential-seal";
   const isSurvivalBattle = screen === "battle" && survivalHud !== null;
   const focusView = screen === "battle" ? focusFireView(gameRef.current) : null;
-  const showFocusHint = screen === "battle" && !isSurvivalBattle && !selectedAction
-    && Boolean(gameRef.current.definition.missionConfig.v100StageNumber)
-    && (focusView || (hud.summonedCount > 0 && !gameRef.current.barricadeVulnerable && hud.wave <= 2));
+  const showFocusHint = screen === "battle" && !selectedAction && supportsFocusFire(gameRef.current)
+    && (focusView || (hud.summonedCount > 0 && (isSurvivalBattle
+      ? hud.wave === gameRef.current.survivalRun?.startWave
+      : !gameRef.current.barricadeVulnerable && hud.wave <= 2)));
   const survivalUpgradeOpen = isSurvivalBattle
     && survivalHud.phase === SURVIVAL_RUN_PHASES.UPGRADE_SELECTION;
   const enemyBaseLabel = v100CorporateControlLabel(gameRef.current.definition) ?? (gameRef.current.researchCoreTargets ? "目標耐久" : activeBattlefieldStageId === CAMPAIGN_STAGE_IDS.NISHIJIN_STATION_GATE ? "感染中継点" : "感染拠点");
