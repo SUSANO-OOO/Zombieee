@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { phaseBannerForBattle, phaseForBattle } from "../app/battleDefinitions.js";
 
 const ashfallSource = await readFile(new URL("../app/AshfallGame.tsx", import.meta.url), "utf8");
 const campaignScreensSource = await readFile(new URL("../app/CampaignScreens.tsx", import.meta.url), "utf8");
@@ -23,6 +25,27 @@ test("Survival battle HUD exposes required wave, boss, speed, and CRAWLER contro
   assert.match(ashfallSource, /changeSurvivalSpeed\(1\).*?>1倍</s);
   assert.match(ashfallSource, /changeSurvivalSpeed\(2\).*?>2倍</s);
   assert.match(ashfallSource, /survivalHud\.speedLocked/);
+});
+
+test("timed pressure changes leave survival warnings intact while story phase banners still fire", () => {
+  const from = ashfallSource.indexOf("if (nextPhase !== g.phase)");
+  const to = ashfallSource.indexOf("if (g.survivalRun && g.survivalRuntime)", from);
+  assert.ok(from > 0 && to > from);
+  const transition = ashfallSource.slice(from, to);
+  for (const time of [60, 148]) {
+    for (const survival of [true, false]) {
+      const definition = { phaseSchedule: null, missionType: survival ? "survival" : "assault" };
+      const g = { definition, survivalRun: survival ? { currentWave: 5 } : null,
+        phase: phaseForBattle(definition, time - .01), banner: "ボス戦開始", bannerTime: 1.25, flashOverlay: .07 };
+      const nextPhase = phaseForBattle(definition, time);
+      assert.notEqual(g.phase, nextPhase);
+      runInNewContext(transition, { g, nextPhase, phaseBannerForBattle });
+      assert.equal(g.phase, nextPhase);
+      assert.equal(g.banner, survival ? "ボス戦開始" : phaseBannerForBattle(definition, nextPhase));
+      assert.equal(g.bannerTime, survival ? 1.25 : 3);
+      assert.equal(g.flashOverlay, survival ? .07 : .15);
+    }
+  }
 });
 
 test("boss checkpoint blocks upgrade selection until its durable save completes", () => {

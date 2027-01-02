@@ -1607,6 +1607,10 @@
     [
       "              objective: objectiveX === null ? null : { x: objectiveX, active: true },",
       "              objective: objectiveX === null ? null : { x: objectiveX, active: true, regroup },"
+    ],
+    [
+      "          g.banner = phaseBannerForBattle(g.definition, nextPhase);\n          g.bannerTime = 3; g.flashOverlay = .15;",
+      "          // Survival keeps the timed pressure changes, but its waves own the alerts.\n          if (!g.survivalRun) {\n            g.banner = phaseBannerForBattle(g.definition, nextPhase);\n            g.bannerTime = 3; g.flashOverlay = .15;\n          }"
     ]
   ],
   "app/manualAbilities.js": [
