@@ -116,7 +116,8 @@
   color: #eee5ce;
 }
 .v100-shell .game-frame[data-battle-hud-layout="mobile"]:has(.survival-hud) .battle-stats .combo { position: static; }
-.v100-shell .game-frame[data-battle-hud-layout="mobile"]:has(.survival-hud) .battle-objective::before {
+.v100-shell .game-frame[data-battle-hud-layout="mobile"]:has(.survival-hud) .battle-objective::before,
+.v100-shell .game-frame[data-battle-hud-layout="mobile"]:has(.survival-hud) .battle-objective .focus-fire-hint {
   margin-inline: auto clamp(4px, 6cqw, 72px);
 }
 .v100-shell .game-frame[data-battle-hud-layout="mobile"] .unit-cards { counter-reset: command-slot; }
